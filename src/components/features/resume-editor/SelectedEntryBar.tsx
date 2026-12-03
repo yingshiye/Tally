@@ -66,7 +66,8 @@ function EntryActions({ entry, section }: { entry: ResumeEntry; section: ResumeS
     <div role="group" aria-label={`Actions for ${name}`}>
       <p className="text-xs text-muted-foreground">Selected entry</p>
       <p className="mb-1.5 truncate text-sm font-medium text-foreground">{name}</p>
-      <div className="flex items-center gap-1.5">
+      {/* The section menu spans this row: anchored to its own button it runs off the panel. */}
+      <div className="relative flex items-center gap-1.5">
         {hasLibraryLink ? (
           <IconButton label="View library changes" onClick={() => setUpdateOpen(true)}>
             <RefreshCw className="size-4" />
@@ -83,17 +84,16 @@ function EntryActions({ entry, section }: { entry: ResumeEntry; section: ResumeS
           <ChevronDown className="size-4" />
         </IconButton>
         {compatibleSections.length > 0 && (
-          <div className="relative flex">
-            <ActionMenu
-              label="Move to another section"
-              icon={<MoveRight className="size-4" />}
-              className={buttonClass}
-              items={compatibleSections.map((s) => ({
-                label: `Move to ${s.title || "Untitled section"}`,
-                onSelect: () => void moveEntryToPosition(entry.id, s.id, [...idsIn(s.id), entry.id]),
-              }))}
-            />
-          </div>
+          <ActionMenu
+            label="Move to another section"
+            icon={<MoveRight className="size-4" />}
+            className={buttonClass}
+            menuClassName="left-0 w-auto"
+            items={compatibleSections.map((s) => ({
+              label: `Move to ${s.title || "Untitled section"}`,
+              onSelect: () => void moveEntryToPosition(entry.id, s.id, [...idsIn(s.id), entry.id]),
+            }))}
+          />
         )}
         {/* Wording matters: this only detaches the entry from this resume.
             The master library block, if there is one, is untouched. */}

@@ -25,6 +25,9 @@ const TYPE_CLASS: Record<VersionType, string> = {
   submitted: "bg-success-bg text-success-text",
 };
 
+// Module-level so React runs it once, when the element appears, not on every render.
+const revealOnMount = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 type Mode =
   | { kind: "list" }
   | { kind: "view"; versionId: string }
@@ -249,12 +252,43 @@ export function VersionHistoryDialog({
                       className="h-7 gap-1 text-xs"
                       disabled={restoreBlocked}
                       title={restoreBlocked ? "Save or reload your current changes first." : undefined}
-                      onClick={() => setRestoreTarget(v)}
+                      aria-expanded={restoreTarget?.id === v.id}
+                      onClick={() => {
+                        setRestoreMessage(null);
+                        setRestoreTarget(v);
+                      }}
                     >
                       <RotateCcw className="h-3 w-3" /> Restore
                     </Button>
                   </div>
                 </div>
+                {/* Confirm inside the row that was clicked: below a long list it would be off screen. */}
+                {restoreTarget?.id === v.id && (
+                  <div
+                    ref={revealOnMount}
+                    className="mt-2 rounded-md border border-warning/40 bg-warning-bg p-3 text-sm"
+                  >
+                    <p className="font-medium text-warning-text">Restore the draft from version {v.version_number}?</p>
+                    <p className="mt-1 text-xs text-warning-text">
+                      This replaces the current header, sections, entries, bullets, style settings and target length with
+                      that version&apos;s content, in one atomic operation. Every saved version is kept. Entries restored
+                      this way are no longer linked to a library block.
+                    </p>
+                    {restoreMessage && (
+                      <p role="alert" className="mt-2 text-xs font-medium text-danger-text">
+                        {restoreMessage}
+                      </p>
+                    )}
+                    <div className="mt-2 flex justify-end gap-2">
+                      <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={busy}>
+                        Cancel
+                      </Button>
+                      <Button size="sm" onClick={() => void handleRestore()} disabled={busy}>
+                        {busy ? "Restoring…" : "Restore"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -279,40 +313,19 @@ export function VersionHistoryDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {restoreMessage && !restoreTarget && (
+          <p role="status" aria-live="polite" className="mx-5 mt-4 shrink-0 rounded-md bg-muted px-3 py-2 text-sm">
+            {restoreMessage}
+          </p>
+        )}
+
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-5">
           {snapshotError && (
             <p role="alert" className="mt-4 text-sm text-danger-text">
               {snapshotError}
             </p>
           )}
-          {restoreMessage && (
-            <p role="status" aria-live="polite" className="mt-4 rounded-md bg-muted px-3 py-2 text-sm">
-              {restoreMessage}
-            </p>
-          )}
-
           <div className="pt-4">{body()}</div>
-
-          {restoreTarget && (
-            <div className="mt-4 rounded-md border border-warning/40 bg-warning-bg p-3 text-sm">
-            <p className="font-medium text-warning-text">
-              Restore the draft from version {restoreTarget.version_number}?
-            </p>
-            <p className="mt-1 text-xs text-warning-text">
-              This replaces the current header, sections, entries, bullets, style settings and target length with that
-              version&apos;s content, in one atomic operation. Every saved version is kept. Entries restored this way
-              are no longer linked to a library block.
-            </p>
-            <div className="mt-2 flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setRestoreTarget(null)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button size="sm" onClick={() => void handleRestore()} disabled={busy}>
-                {busy ? "Restoring…" : "Restore"}
-              </Button>
-            </div>
-            </div>
-          )}
         </div>
       </DialogContent>
     </Dialog>

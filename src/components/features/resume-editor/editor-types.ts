@@ -30,5 +30,8 @@ export type LibraryData = {
   bullets: LibraryBullet[];
 };
 
-/** An undo/redo entry: a thunk that performs the reverse mutation. */
-export type UndoThunk = () => Promise<void>;
+/** Which history a replayed entry is being run from: undo ("redo" is where its inverse goes) or redo. */
+export type HistoryMode = "redo" | "replay";
+
+/** An undo/redo entry: a thunk that performs the reverse mutation and records its own inverse. */
+export type UndoThunk = (mode: HistoryMode) => Promise<unknown>;
