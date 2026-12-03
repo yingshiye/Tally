@@ -14,7 +14,7 @@ import { normalizeStyleSettings } from "@/lib/resume/style";
 import { loadResumeDraft } from "@/lib/resume/draft";
 import { addLibraryBullet, createLibraryBlock, deleteLibraryBlock, type LibraryBlockInput } from "@/lib/resume/library";
 import type { VersionType } from "@/lib/resume/types";
-import type { EditorDraft, SaveStatus, LibraryData, TabMessage, UndoThunk } from "./editor-types";
+import type { EditorDraft, SaveStatus, LibraryData, TabMessage, UndoThunk, HistoryMode } from "./editor-types";
 import type { ResumeEntry, ResumeEntryBullet } from "@/lib/resume/types";
 
 type PerformArgs<T> = {
@@ -22,7 +22,12 @@ type PerformArgs<T> = {
   newRevision: (data: T) => number;
   onSuccess: (data: T, newRev: number) => void;
   inverse?: (data: T) => UndoThunk;
-  record?: "undo" | "redo" | "none";
+  /**
+   * Where the inverse goes. "undo" is a new user action (it also clears redo);
+   * "redo" is an undo being applied; "replay" is a redo being applied, which
+   * goes back on the undo stack without discarding the remaining redos.
+   */
+  record?: HistoryMode | "undo" | "none";
 };
 
 export type EditorController = {
@@ -107,6 +112,11 @@ export type EntryFields = Pick<
 
 const Ctx = createContext<EditorController | null>(null);
 
+const entryFields = (e: ResumeEntry): EntryFields => ({
+  title: e.title, subtitle: e.subtitle, organization: e.organization, location: e.location,
+  start_date: e.start_date, end_date: e.end_date, education_data: e.education_data, skills_data: e.skills_data,
+});
+
 export function useEditor(): EditorController {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useEditor must be used within EditorProvider");
@@ -141,6 +151,26 @@ export function EditorProvider({
   const undoStack = useRef<UndoThunk[]>([]);
   const redoStack = useRef<UndoThunk[]>([]);
   const lastFailedRef = useRef<(() => void) | null>(null);
+  // What each field held before the first keystroke of a not-yet-saved edit, so
+  // one undo reverts the whole edit rather than the last character.
+  const editStartRef = useRef<Map<string, unknown>>(new Map());
+  // Removing and restoring a row gives it a new id. Older history entries still
+  // name the old one, so they resolve it through this map.
+  const aliasRef = useRef<Map<string, string>>(new Map());
+  const selfRemove = useRef({
+    section: async (id: string, mode: HistoryMode): Promise<void> => void [id, mode],
+    entry: async (id: string, mode: HistoryMode): Promise<void> => void [id, mode],
+    bullet: async (id: string, mode: HistoryMode): Promise<void> => void [id, mode],
+  });
+  const draftRef = useRef(initialDraft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  const liveId = useCallback((id: string) => {
+    let current = id;
+    while (aliasRef.current.has(current)) current = aliasRef.current.get(current)!;
+    return current;
+  }, []);
   // Each pending debounce keeps its timer *and* the work it was going to do,
   // so `flushPendingSaves` can run that work immediately instead of waiting
   // out the delay. Without the stored thunk there would be no way to make
@@ -213,13 +243,14 @@ export function EditorProvider({
   const perform = useCallback(
     <T,>(args: PerformArgs<T>): Promise<T | null> => {
       const record = args.record ?? "undo";
-      return enqueue(async () => {
+      const attempt = (): Promise<T | null> => enqueue(async () => {
         // Once the server is known to be ahead, every queued write behind this
         // point is based on a stale revision. Dropping them is what makes this
         // not last-write-wins: nothing newer on the server is ever overwritten,
         // and the local text stays in state for the user to re-apply.
         if (conflictRef.current) return null;
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          lastFailedRef.current = () => void attempt();
           setSaveStatus("offline");
           setLastError("You appear to be offline.");
           return null;
@@ -231,16 +262,17 @@ export function EditorProvider({
           revisionRef.current = newRev;
           args.onSuccess(result.data, newRev);
           setDraft((d) => ({ ...d, resume: { ...d.resume, revision: newRev } }));
+          lastFailedRef.current = null;
           setSaveStatus("saved");
           setLastError(null);
           broadcast(newRev);
           if (args.inverse && record !== "none") {
             const thunk = args.inverse(result.data);
-            if (record === "undo") {
-              undoStack.current.push(thunk);
-              redoStack.current = [];
-            } else {
+            if (record === "redo") {
               redoStack.current.push(thunk);
+            } else {
+              undoStack.current.push(thunk);
+              if (record === "undo") redoStack.current = [];
             }
             syncStackDepth();
           }
@@ -257,11 +289,26 @@ export function EditorProvider({
         }
         setSaveStatus("failed");
         // Raw Postgres/PostgREST text never reaches the UI.
+        lastFailedRef.current = () => void attempt();
         setLastError(describeRpcError(result.reason));
         return null;
       });
+      return attempt();
     },
     [enqueue, broadcast, syncStackDepth],
+  );
+
+  /**
+   * Write `to`, and remember how to get back to `from`. Undo and redo are the
+   * same call with the two swapped, so they can alternate indefinitely.
+   */
+  const change = useCallback(
+    <V,>(write: (value: V, replaying: boolean) => Omit<PerformArgs<unknown>, "inverse" | "record">, from: V, to: V, record: HistoryMode | "undo" = "undo") => {
+      const run = (a: V, b: V, mode: HistoryMode | "undo"): Promise<unknown> =>
+        perform({ ...write(b, mode !== "undo"), record: mode, inverse: () => (next) => run(b, a, next) });
+      return run(from, to, record);
+    },
+    [perform],
   );
 
   // ── Local immutable helpers ───────────────────────────────────────────────
@@ -296,6 +343,10 @@ export function EditorProvider({
       }
       setDraft((prev) => {
         const header = debounceTimers.current.has("header") ? prev.header : fresh.header;
+        const sections = fresh.sections.map((s) => {
+          const local = prev.sections.find((p) => p.id === s.id);
+          return local && debounceTimers.current.has(`section:${s.id}`) ? local : s;
+        });
         const entries = fresh.entries.map((e) => {
           const local = prev.entries.find((p) => p.id === e.id);
           return local && debounceTimers.current.has(`entry:${e.id}`) ? local : e;
@@ -304,7 +355,7 @@ export function EditorProvider({
           const local = prev.bullets.find((p) => p.id === b.id);
           return local && debounceTimers.current.has(`bullet:${b.id}`) ? local : b;
         });
-        return { ...fresh, header, entries, bullets };
+        return { ...fresh, header, sections, entries, bullets };
       });
     },
     [supabase, resumeId],
@@ -362,6 +413,37 @@ export function EditorProvider({
   );
 
   // ── Sections ──────────────────────────────────────────────────────────────
+  const removeSectionWith = useCallback(
+    async (sectionId: string, record: HistoryMode | "undo") => {
+      const { sections } = draftRef.current;
+      const sec = sections.find((s) => s.id === sectionId);
+      if (!sec) return;
+      const position = sections.filter((s) => s.sort_order <= sec.sort_order).length;
+      await perform({
+        call: (rev) => sectionsApi.deleteSection(supabase, resumeId, rev, sectionId),
+        newRevision: (r) => r,
+        onSuccess: () => setDraft((p) => ({ ...p, sections: p.sections.filter((s) => s.id !== sectionId) })),
+        record,
+        inverse: () => async (mode) => {
+          await perform({
+            call: (rev) => sectionsApi.restoreSection(supabase, resumeId, rev, { position, title: sec.title, layoutKind: sec.layout_kind }),
+            newRevision: (d) => d[0].revision,
+            onSuccess: (d) => {
+              aliasRef.current.set(sectionId, d[0].section_id);
+              setDraft((p) => ({
+                ...p,
+                sections: [...p.sections, { ...sec, id: d[0].section_id }].sort((a, b) => a.sort_order - b.sort_order),
+              }));
+            },
+            record: mode,
+            inverse: (d) => (next) => selfRemove.current.section(d[0].section_id, next),
+          });
+        },
+      });
+    },
+    [perform, resumeId, supabase],
+  );
+
   const addSection = useCallback(
     async (title: string, layoutKind: LayoutKind) => {
       let createdId: string | null = null;
@@ -380,90 +462,85 @@ export function EditorProvider({
           }));
           void rev;
         },
-        inverse: (d) => async () => {
-          await perform({
-            call: (rev) => sectionsApi.deleteSection(supabase, resumeId, rev, d[0].section_id),
-            newRevision: (r) => r,
-            onSuccess: () => setDraft((p) => ({ ...p, sections: p.sections.filter((s) => s.id !== d[0].section_id) })),
-            record: "redo",
-            inverse: () => async () => { await selfRef.current?.addSection(title, layoutKind); },
-          });
-        },
+        inverse: (d) => (mode) => removeSectionWith(liveId(d[0].section_id), mode),
       });
       return createdId;
     },
-    [perform, resumeId, supabase],
+    [perform, resumeId, supabase, removeSectionWith, liveId],
   );
 
   const renameSection = useCallback(
     async (sectionId: string, title: string) => {
-      const prevTitle = draft.sections.find((s) => s.id === sectionId)?.title ?? "";
-      await perform({
-        call: (rev) => sectionsApi.renameSection(supabase, resumeId, rev, sectionId, title),
-        newRevision: (r) => r,
-        onSuccess: () => setDraft((p) => ({ ...p, sections: p.sections.map((s) => (s.id === sectionId ? { ...s, title } : s)) })),
-        inverse: () => async () => { await selfRef.current?.renameSection(sectionId, prevTitle); },
+      const key = `section:${sectionId}`;
+      const current = draftRef.current.sections.find((s) => s.id === sectionId);
+      if (!current) return;
+      if (!editStartRef.current.has(key)) editStartRef.current.set(key, current.title);
+      const patch = (id: string, value: string) =>
+        setDraft((p) => ({ ...p, sections: p.sections.map((s) => (s.id === id ? { ...s, title: value } : s)) }));
+      // Shown at once: an input that waits for the server drops keystrokes.
+      draftRef.current = {
+        ...draftRef.current,
+        sections: draftRef.current.sections.map((s) => (s.id === sectionId ? { ...s, title } : s)),
+      };
+      patch(sectionId, title);
+      scheduleDebounced(key, () => {
+        const now = draftRef.current.sections.find((s) => s.id === sectionId)?.title;
+        // A cleared heading is mid-retype; it is saved once there is text again.
+        if (now === undefined || now.trim() === "") {
+          setSaveStatus((status) => (status === "unsaved" ? "saved" : status));
+          return;
+        }
+        const before = editStartRef.current.get(key) as string;
+        editStartRef.current.delete(key);
+        void change(
+          (value: string, replaying) => ({
+            call: (rev) => {
+              if (replaying) patch(liveId(sectionId), value);
+              return sectionsApi.renameSection(supabase, resumeId, rev, liveId(sectionId), value);
+            },
+            newRevision: (r) => r as number,
+            onSuccess: () => {},
+          }),
+          before,
+          now,
+        );
       });
     },
-    [perform, resumeId, supabase, draft.sections],
+    [resumeId, supabase, scheduleDebounced, change, liveId],
   );
 
   const deleteSection = useCallback(
-    async (sectionId: string) => {
-      const sec = draft.sections.find((s) => s.id === sectionId);
-      if (!sec) return;
-      const position = draft.sections.filter((s) => s.sort_order <= sec.sort_order).length;
-      await perform({
-        call: (rev) => sectionsApi.deleteSection(supabase, resumeId, rev, sectionId),
-        newRevision: (r) => r,
-        onSuccess: () => setDraft((p) => ({ ...p, sections: p.sections.filter((s) => s.id !== sectionId) })),
-        inverse: () => async () => {
-          await perform({
-            call: (rev) => sectionsApi.restoreSection(supabase, resumeId, rev, { position, title: sec.title, layoutKind: sec.layout_kind }),
-            newRevision: (d) => d[0].revision,
-            onSuccess: (d) =>
-              setDraft((p) => ({
-                ...p,
-                sections: [...p.sections, { ...sec, id: d[0].section_id }].sort((a, b) => a.sort_order - b.sort_order),
-              })),
-            record: "redo",
-            inverse: (d) => async () => {
-              await perform({
-                call: (rev) => sectionsApi.deleteSection(supabase, resumeId, rev, d[0].section_id),
-                newRevision: (r) => r,
-                onSuccess: () => setDraft((p) => ({ ...p, sections: p.sections.filter((s) => s.id !== d[0].section_id) })),
-                record: "undo",
-              });
-            },
-          });
-        },
-      });
-    },
-    [perform, resumeId, supabase, draft.sections],
+    (sectionId: string) => removeSectionWith(sectionId, "undo"),
+    [removeSectionWith],
   );
 
   const reorderSections = useCallback(
     async (orderedIds: string[]) => {
-      const prevOrder = [...draft.sections].sort((a, b) => a.sort_order - b.sort_order).map((s) => s.id);
-      const applyOrder = (ids: string[]) =>
-        setDraft((p) => ({ ...p, sections: p.sections.map((s) => ({ ...s, sort_order: ids.indexOf(s.id) + 1 })) }));
-      await perform({
-        call: (rev) => sectionsApi.reorderSections(supabase, resumeId, rev, orderedIds),
-        newRevision: (r) => r,
-        onSuccess: () => applyOrder(orderedIds),
-        inverse: () => async () => { await selfRef.current?.reorderSections(prevOrder); },
-      });
+      const prevOrder = [...draftRef.current.sections].sort((a, b) => a.sort_order - b.sort_order).map((s) => s.id);
+      await change(
+        (order: string[]) => ({
+          call: (rev) => sectionsApi.reorderSections(supabase, resumeId, rev, order.map(liveId)),
+          newRevision: (r) => r as number,
+          onSuccess: () => {
+            const ids = order.map(liveId);
+            setDraft((p) => ({ ...p, sections: p.sections.map((s) => ({ ...s, sort_order: ids.indexOf(s.id) + 1 })) }));
+          },
+        }),
+        prevOrder,
+        orderedIds,
+      );
     },
-    [perform, resumeId, supabase, draft.sections],
+    [resumeId, supabase, change, liveId],
   );
 
   // ── Entries ───────────────────────────────────────────────────────────────
-  const removeEntry = useCallback(
-    async (entryId: string) => {
-      const entry = draft.entries.find((e) => e.id === entryId);
+  const removeEntryWith = useCallback(
+    async (entryId: string, record: HistoryMode | "undo") => {
+      const { entries, bullets } = draftRef.current;
+      const entry = entries.find((e) => e.id === entryId);
       if (!entry) return;
-      const entryBullets = draft.bullets.filter((b) => b.entry_id === entryId).sort((a, b) => a.sort_order - b.sort_order);
-      const sectionEntries = draft.entries.filter((e) => e.section_id === entry.section_id).sort((a, b) => a.sort_order - b.sort_order);
+      const entryBullets = bullets.filter((b) => b.entry_id === entryId).sort((a, b) => a.sort_order - b.sort_order);
+      const sectionEntries = entries.filter((e) => e.section_id === entry.section_id).sort((a, b) => a.sort_order - b.sort_order);
       const position = sectionEntries.findIndex((e) => e.id === entryId) + 1;
       const snapshot = {
         sectionId: entry.section_id, position,
@@ -481,37 +558,30 @@ export function EditorProvider({
             entries: p.entries.filter((e) => e.id !== entryId),
             bullets: p.bullets.filter((b) => b.entry_id !== entryId),
           })),
-        inverse: () => async () => {
+        record,
+        inverse: () => async (mode) => {
+          const sectionId = liveId(snapshot.sectionId);
           await perform({
-            call: (rev) => entriesApi.restoreEntry(supabase, resumeId, rev, snapshot),
+            call: (rev) => entriesApi.restoreEntry(supabase, resumeId, rev, { ...snapshot, sectionId }),
             newRevision: (d) => d[0].revision,
             onSuccess: (d) => {
-              const newEntry: ResumeEntry = { ...entry, id: d[0].entry_id };
+              aliasRef.current.set(entryId, d[0].entry_id);
+              entryBullets.forEach((b, i) => aliasRef.current.set(b.id, d[0].bullet_ids[i]));
+              const newEntry: ResumeEntry = { ...entry, id: d[0].entry_id, section_id: sectionId };
               const newBullets: ResumeEntryBullet[] = entryBullets.map((b, i) => ({
                 ...b, id: d[0].bullet_ids[i], entry_id: d[0].entry_id,
               }));
               setDraft((p) => ({ ...p, entries: [...p.entries, newEntry], bullets: [...p.bullets, ...newBullets] }));
             },
-            record: "redo",
-            inverse: (d) => async () => {
-              await perform({
-                call: (rev) => entriesApi.removeEntry(supabase, resumeId, rev, d[0].entry_id),
-                newRevision: (r) => r,
-                onSuccess: () =>
-                  setDraft((p) => ({
-                    ...p,
-                    entries: p.entries.filter((e) => e.id !== d[0].entry_id),
-                    bullets: p.bullets.filter((b) => b.entry_id !== d[0].entry_id),
-                  })),
-                record: "undo",
-              });
-            },
+            record: mode,
+            inverse: (d) => (next) => selfRemove.current.entry(d[0].entry_id, next),
           });
         },
       });
     },
-    [perform, resumeId, supabase, draft.entries, draft.bullets],
+    [perform, resumeId, supabase, liveId],
   );
+  const removeEntry = useCallback((entryId: string) => removeEntryWith(entryId, "undo"), [removeEntryWith]);
 
   const copyBlock = useCallback(
     async (sectionId: string, blockId: string, bulletIds: string[]) => {
@@ -520,17 +590,10 @@ export function EditorProvider({
         newRevision: (d) => d[0].revision,
         // The RPC mints new bullet ids we don't receive — re-fetch for real ids.
         onSuccess: () => void refetchDraft(),
-        inverse: (d) => async () => {
-          await perform({
-            call: (rev) => entriesApi.removeEntry(supabase, resumeId, rev, d[0].entry_id),
-            newRevision: (r) => r,
-            onSuccess: () => void refetchDraft(),
-            record: "redo",
-          });
-        },
+        inverse: (d) => (mode) => removeEntryWith(liveId(d[0].entry_id), mode),
       });
     },
-    [perform, resumeId, supabase, refetchDraft],
+    [perform, resumeId, supabase, refetchDraft, removeEntryWith, liveId],
   );
 
   const addCustomEntry = useCallback(
@@ -552,17 +615,10 @@ export function EditorProvider({
             }],
           }));
         },
-        inverse: (d) => async () => {
-          await perform({
-            call: (rev) => entriesApi.removeEntry(supabase, resumeId, rev, d[0].entry_id),
-            newRevision: (r) => r,
-            onSuccess: () => setDraft((p) => ({ ...p, entries: p.entries.filter((e) => e.id !== d[0].entry_id) })),
-            record: "redo",
-          });
-        },
+        inverse: (d) => (mode) => removeEntryWith(liveId(d[0].entry_id), mode),
       });
     },
-    [perform, resumeId, supabase],
+    [perform, resumeId, supabase, removeEntryWith, liveId],
   );
 
   const entriesRef = useRef(draft.entries);
@@ -571,72 +627,96 @@ export function EditorProvider({
   }, [draft.entries]);
   const updateEntry = useCallback(
     (entryId: string, patch: Partial<EntryFields>) => {
+      const key = `entry:${entryId}`;
       const prev = entriesRef.current.find((e) => e.id === entryId);
+      if (prev && !editStartRef.current.has(key)) editStartRef.current.set(key, entryFields(prev));
       patchEntryLocal(entryId, patch);
-      scheduleDebounced(`entry:${entryId}`, () => {
+      scheduleDebounced(key, () => {
           const e = entriesRef.current.find((x) => x.id === entryId);
-          if (!e) return;
-          const before = prev;
-          void perform({
-            call: (rev) =>
-              entriesApi.updateEntry(supabase, resumeId, rev, entryId, {
-                title: e.title, subtitle: e.subtitle, organization: e.organization, location: e.location,
-                startDate: e.start_date, endDate: e.end_date,
-                educationData: e.education_data ?? undefined, skillsData: e.skills_data ?? undefined,
-              }),
-            newRevision: (r) => r,
-            onSuccess: () => {},
-            inverse: before
-              ? () => async () => {
-                  patchEntryLocal(entryId, before);
-                  await perform({
-                    call: (rev) =>
-                      entriesApi.updateEntry(supabase, resumeId, rev, entryId, {
-                        title: before.title, subtitle: before.subtitle, organization: before.organization,
-                        location: before.location, startDate: before.start_date, endDate: before.end_date,
-                        educationData: before.education_data ?? undefined, skillsData: before.skills_data ?? undefined,
-                      }),
-                    newRevision: (r) => r,
-                    onSuccess: () => {},
-                    record: "redo",
-                  });
-                }
-              : undefined,
-          });
+          const before = editStartRef.current.get(key) as EntryFields | undefined;
+          editStartRef.current.delete(key);
+          if (!e || !before) return;
+          void change(
+            (v: EntryFields, replaying) => ({
+              call: (rev) => {
+                if (replaying) patchEntryLocal(liveId(entryId), v);
+                return entriesApi.updateEntry(supabase, resumeId, rev, liveId(entryId), {
+                  title: v.title, subtitle: v.subtitle, organization: v.organization, location: v.location,
+                  startDate: v.start_date, endDate: v.end_date,
+                  educationData: v.education_data ?? undefined, skillsData: v.skills_data ?? undefined,
+                });
+              },
+              newRevision: (r) => r as number,
+              onSuccess: () => {},
+            }),
+            before,
+            entryFields(e),
+          );
       });
     },
-    [perform, resumeId, supabase, patchEntryLocal, scheduleDebounced],
+    [resumeId, supabase, patchEntryLocal, scheduleDebounced, change, liveId],
   );
 
   const moveEntryToPosition = useCallback(
     async (entryId: string, targetSectionId: string, orderedIds: string[]) => {
-      const entry = draft.entries.find((e) => e.id === entryId);
+      const { entries } = draftRef.current;
+      const entry = entries.find((e) => e.id === entryId);
       if (!entry) return;
-      const prevSection = entry.section_id;
-      const prevOrder = draft.entries.filter((e) => e.section_id === prevSection).sort((a, b) => a.sort_order - b.sort_order).map((e) => e.id);
-      await perform({
-        call: (rev) => entriesApi.moveEntryToPosition(supabase, resumeId, rev, entryId, targetSectionId, orderedIds),
-        newRevision: (d) => d[0].revision,
-        onSuccess: () => {
-          setDraft((p) => {
-            const entries = p.entries.map((e) => {
-              if (e.id === entryId) return { ...e, section_id: targetSectionId };
-              return e;
-            });
-            // renumber target per orderedIds
-            const renum = entries.map((e) =>
-              e.section_id === targetSectionId ? { ...e, sort_order: orderedIds.indexOf(e.id) + 1 } : e,
-            );
-            return { ...p, entries: renum };
-          });
-        },
-        inverse: () => async () => { await selfRef.current?.moveEntryToPosition(entryId, prevSection, prevOrder); },
-      });
+      const prevOrder = entries.filter((e) => e.section_id === entry.section_id).sort((a, b) => a.sort_order - b.sort_order).map((e) => e.id);
+      await change(
+        (to: { sectionId: string; order: string[] }) => ({
+          call: (rev) => entriesApi.moveEntryToPosition(supabase, resumeId, rev, liveId(entryId), liveId(to.sectionId), to.order.map(liveId)),
+          newRevision: (d) => (d as { revision: number }[])[0].revision,
+          onSuccess: () => {
+            const id = liveId(entryId);
+            const section = liveId(to.sectionId);
+            const order = to.order.map(liveId);
+            setDraft((p) => ({
+              ...p,
+              entries: p.entries
+                .map((e) => (e.id === id ? { ...e, section_id: section } : e))
+                .map((e) => (e.section_id === section ? { ...e, sort_order: order.indexOf(e.id) + 1 } : e)),
+            }));
+          },
+        }),
+        { sectionId: entry.section_id, order: prevOrder },
+        { sectionId: targetSectionId, order: orderedIds },
+      );
     },
-    [perform, resumeId, supabase, draft.entries],
+    [resumeId, supabase, change, liveId],
   );
 
   // ── Bullets ───────────────────────────────────────────────────────────────
+  const removeBulletWith = useCallback(
+    async (bulletId: string, record: HistoryMode | "undo") => {
+      const { bullets } = draftRef.current;
+      const bullet = bullets.find((b) => b.id === bulletId);
+      if (!bullet) return;
+      const entryBullets = bullets.filter((b) => b.entry_id === bullet.entry_id).sort((a, b) => a.sort_order - b.sort_order);
+      const position = entryBullets.findIndex((b) => b.id === bulletId) + 1;
+      await perform({
+        call: (rev) => entriesApi.removeEntryBullet(supabase, resumeId, rev, bulletId),
+        newRevision: (r) => r,
+        onSuccess: () => setDraft((p) => ({ ...p, bullets: p.bullets.filter((b) => b.id !== bulletId) })),
+        record,
+        inverse: () => async (mode) => {
+          const entryId = liveId(bullet.entry_id);
+          await perform({
+            call: (rev) => entriesApi.restoreBullet(supabase, resumeId, rev, entryId, position, bullet.content, bullet.source_bullet_id),
+            newRevision: (d) => d[0].revision,
+            onSuccess: (d) => {
+              aliasRef.current.set(bulletId, d[0].bullet_id);
+              setDraft((p) => ({ ...p, bullets: [...p.bullets, { ...bullet, id: d[0].bullet_id, entry_id: entryId }] }));
+            },
+            record: mode,
+            inverse: (d) => (next) => selfRemove.current.bullet(d[0].bullet_id, next),
+          });
+        },
+      });
+    },
+    [perform, resumeId, supabase, liveId],
+  );
+
   const addCustomBullet = useCallback(
     async (entryId: string) => {
       await perform({
@@ -653,17 +733,10 @@ export function EditorProvider({
             }],
           }));
         },
-        inverse: (d) => async () => {
-          await perform({
-            call: (rev) => entriesApi.removeEntryBullet(supabase, resumeId, rev, d[0].bullet_id),
-            newRevision: (r) => r,
-            onSuccess: () => setDraft((p) => ({ ...p, bullets: p.bullets.filter((b) => b.id !== d[0].bullet_id) })),
-            record: "redo",
-          });
-        },
+        inverse: (d) => (mode) => removeBulletWith(liveId(d[0].bullet_id), mode),
       });
     },
-    [perform, resumeId, supabase],
+    [perform, resumeId, supabase, removeBulletWith, liveId],
   );
 
   const addBulletFromLibrary = useCallback(
@@ -684,17 +757,10 @@ export function EditorProvider({
             }],
           }));
         },
-        inverse: (d) => async () => {
-          await perform({
-            call: (rev) => entriesApi.removeEntryBullet(supabase, resumeId, rev, d[0].bullet_id),
-            newRevision: (r) => r,
-            onSuccess: () => setDraft((p) => ({ ...p, bullets: p.bullets.filter((b) => b.id !== d[0].bullet_id) })),
-            record: "redo",
-          });
-        },
+        inverse: (d) => (mode) => removeBulletWith(liveId(d[0].bullet_id), mode),
       });
     },
-    [perform, resumeId, supabase, library.bullets],
+    [perform, resumeId, supabase, library.bullets, removeBulletWith, liveId],
   );
 
   const bulletsRef = useRef(draft.bullets);
@@ -703,77 +769,58 @@ export function EditorProvider({
   }, [draft.bullets]);
   const updateBullet = useCallback(
     (bulletId: string, content: string) => {
-      const before = bulletsRef.current.find((b) => b.id === bulletId)?.content ?? "";
+      const key = `bullet:${bulletId}`;
+      const prev = bulletsRef.current.find((b) => b.id === bulletId);
+      if (prev && !editStartRef.current.has(key)) editStartRef.current.set(key, prev.content);
       patchBulletLocal(bulletId, { content });
-      scheduleDebounced(`bullet:${bulletId}`, () => {
+      scheduleDebounced(key, () => {
           const b = bulletsRef.current.find((x) => x.id === bulletId);
-          if (!b) return;
-          void perform({
-            call: (rev) => entriesApi.updateEntryBullet(supabase, resumeId, rev, bulletId, b.content),
-            newRevision: (r) => r,
-            onSuccess: () => {},
-            inverse: () => async () => {
-              patchBulletLocal(bulletId, { content: before });
-              await perform({
-                call: (rev) => entriesApi.updateEntryBullet(supabase, resumeId, rev, bulletId, before),
-                newRevision: (r) => r,
-                onSuccess: () => {},
-                record: "redo",
-              });
-            },
-          });
+          const before = editStartRef.current.get(key) as string | undefined;
+          editStartRef.current.delete(key);
+          if (!b || before === undefined) return;
+          void change(
+            (value: string, replaying) => ({
+              call: (rev) => {
+                if (replaying) patchBulletLocal(liveId(bulletId), { content: value });
+                return entriesApi.updateEntryBullet(supabase, resumeId, rev, liveId(bulletId), value);
+              },
+              newRevision: (r) => r as number,
+              onSuccess: () => {},
+            }),
+            before,
+            b.content,
+          );
       });
     },
-    [perform, resumeId, supabase, patchBulletLocal, scheduleDebounced],
+    [resumeId, supabase, patchBulletLocal, scheduleDebounced, change, liveId],
   );
 
-  const removeBullet = useCallback(
-    async (bulletId: string) => {
-      const bullet = draft.bullets.find((b) => b.id === bulletId);
-      if (!bullet) return;
-      const entryBullets = draft.bullets.filter((b) => b.entry_id === bullet.entry_id).sort((a, b) => a.sort_order - b.sort_order);
-      const position = entryBullets.findIndex((b) => b.id === bulletId) + 1;
-      await perform({
-        call: (rev) => entriesApi.removeEntryBullet(supabase, resumeId, rev, bulletId),
-        newRevision: (r) => r,
-        onSuccess: () => setDraft((p) => ({ ...p, bullets: p.bullets.filter((b) => b.id !== bulletId) })),
-        inverse: () => async () => {
-          await perform({
-            call: (rev) => entriesApi.restoreBullet(supabase, resumeId, rev, bullet.entry_id, position, bullet.content, bullet.source_bullet_id),
-            newRevision: (d) => d[0].revision,
-            onSuccess: (d) => setDraft((p) => ({ ...p, bullets: [...p.bullets, { ...bullet, id: d[0].bullet_id }] })),
-            record: "redo",
-            inverse: (d) => async () => {
-              await perform({
-                call: (rev) => entriesApi.removeEntryBullet(supabase, resumeId, rev, d[0].bullet_id),
-                newRevision: (r) => r,
-                onSuccess: () => setDraft((p) => ({ ...p, bullets: p.bullets.filter((b) => b.id !== d[0].bullet_id) })),
-                record: "undo",
-              });
-            },
-          });
-        },
-      });
-    },
-    [perform, resumeId, supabase, draft.bullets],
-  );
+  const removeBullet = useCallback((bulletId: string) => removeBulletWith(bulletId, "undo"), [removeBulletWith]);
+  // Lets a redo remove a restored row without a declaration-order cycle.
+  useEffect(() => {
+    selfRemove.current = { section: removeSectionWith, entry: removeEntryWith, bullet: removeBulletWith };
+  }, [removeSectionWith, removeEntryWith, removeBulletWith]);
 
   const reorderBullets = useCallback(
     async (entryId: string, orderedIds: string[]) => {
-      const prevOrder = draft.bullets.filter((b) => b.entry_id === entryId).sort((a, b) => a.sort_order - b.sort_order).map((b) => b.id);
-      const applyOrder = (ids: string[]) =>
-        setDraft((p) => ({
-          ...p,
-          bullets: p.bullets.map((b) => (b.entry_id === entryId ? { ...b, sort_order: ids.indexOf(b.id) + 1 } : b)),
-        }));
-      await perform({
-        call: (rev) => entriesApi.reorderEntryBullets(supabase, resumeId, rev, entryId, orderedIds),
-        newRevision: (r) => r,
-        onSuccess: () => applyOrder(orderedIds),
-        inverse: () => async () => { await selfRef.current?.reorderBullets(entryId, prevOrder); },
-      });
+      const prevOrder = draftRef.current.bullets.filter((b) => b.entry_id === entryId).sort((a, b) => a.sort_order - b.sort_order).map((b) => b.id);
+      await change(
+        (order: string[]) => ({
+          call: (rev) => entriesApi.reorderEntryBullets(supabase, resumeId, rev, liveId(entryId), order.map(liveId)),
+          newRevision: (r) => r as number,
+          onSuccess: () => {
+            const ids = order.map(liveId);
+            setDraft((p) => ({
+              ...p,
+              bullets: p.bullets.map((b) => (b.entry_id === liveId(entryId) ? { ...b, sort_order: ids.indexOf(b.id) + 1 } : b)),
+            }));
+          },
+        }),
+        prevOrder,
+        orderedIds,
+      );
     },
-    [perform, resumeId, supabase, draft.bullets],
+    [resumeId, supabase, change, liveId],
   );
 
   const saveBulletToLibrary = useCallback(
@@ -868,73 +915,64 @@ export function EditorProvider({
     (patch: Partial<StyleSettings>) => {
       const before = styleRef.current;
       const next = normalizeStyleSettings({ ...before, ...patch });
+      void change(
+        (value: StyleSettings, replaying) => ({
+          call: (rev) => {
+            if (replaying) setDraft((p) => ({ ...p, resume: { ...p.resume, style_settings: value } }));
+            return resumesApi.updateResumeStyle(supabase, resumeId, rev, value);
+          },
+          newRevision: (r) => r as number,
+          onSuccess: () => {},
+        }),
+        before,
+        next,
+      );
+      // Shown before its turn in the write queue comes up.
       setDraft((p) => ({ ...p, resume: { ...p.resume, style_settings: next } }));
-      void perform({
-        call: (rev) => resumesApi.updateResumeStyle(supabase, resumeId, rev, next),
-        newRevision: (r) => r,
-        onSuccess: () => {},
-        inverse: () => async () => {
-          setDraft((p) => ({ ...p, resume: { ...p.resume, style_settings: before } }));
-          await perform({
-            call: (rev) => resumesApi.updateResumeStyle(supabase, resumeId, rev, before),
-            newRevision: (r) => r,
-            onSuccess: () => {},
-            record: "redo",
-          });
-        },
-      });
     },
-    [perform, resumeId, supabase],
+    [resumeId, supabase, change],
   );
 
   const setTargetLength = useCallback(
     async (t: TargetLength) => {
-      const before = draft.resume.target_length;
+      const before = draftRef.current.resume.target_length as TargetLength;
       setDraft((p) => ({ ...p, resume: { ...p.resume, target_length: t } }));
-      await perform({
-        call: (rev) => resumesApi.updateResumeTargetLength(supabase, resumeId, rev, t),
-        newRevision: (r) => r,
-        onSuccess: () => {},
-        inverse: () => async () => {
-          setDraft((p) => ({ ...p, resume: { ...p.resume, target_length: before } }));
-          await perform({
-            call: (rev) => resumesApi.updateResumeTargetLength(supabase, resumeId, rev, before),
-            newRevision: (r) => r,
-            onSuccess: () => {},
-            record: "redo",
-          });
-        },
-      });
+      await change(
+        (value: TargetLength, replaying) => ({
+          call: (rev) => {
+            if (replaying) setDraft((p) => ({ ...p, resume: { ...p.resume, target_length: value } }));
+            return resumesApi.updateResumeTargetLength(supabase, resumeId, rev, value);
+          },
+          newRevision: (r) => r as number,
+          onSuccess: () => {},
+        }),
+        before,
+        t,
+      );
     },
-    [perform, resumeId, supabase, draft.resume.target_length],
+    [resumeId, supabase, change],
   );
 
   // ── Resume metadata ───────────────────────────────────────────────────────
   const updateMetadata = useCallback(
     async (input: { name: string; targetCompany: string | null; targetRole: string | null }) => {
-      const before = {
-        name: draft.resume.name,
-        targetCompany: draft.resume.target_company,
-        targetRole: draft.resume.target_role,
-      };
-      const result = await perform({
-        call: (rev) => resumesApi.updateResumeMetadata(supabase, resumeId, rev, input),
-        newRevision: (r) => r,
-        onSuccess: () =>
-          setDraft((p) => ({
-            ...p,
-            resume: {
-              ...p.resume,
-              name: input.name,
-              target_company: input.targetCompany,
-              target_role: input.targetRole,
-            },
-          })),
-        inverse: () => async () => { await selfRef.current?.updateMetadata(before); },
-      });
+      const { resume } = draftRef.current;
+      const result = await change(
+        (value: typeof input) => ({
+          call: (rev) => resumesApi.updateResumeMetadata(supabase, resumeId, rev, value),
+          newRevision: (r) => r as number,
+          onSuccess: () =>
+            setDraft((p) => ({
+              ...p,
+              resume: { ...p.resume, name: value.name, target_company: value.targetCompany, target_role: value.targetRole },
+            })),
+        }),
+        { name: resume.name, targetCompany: resume.target_company, targetRole: resume.target_role },
+        input,
+      );
       return result !== null;
     },
-    [perform, resumeId, supabase, draft.resume.name, draft.resume.target_company, draft.resume.target_role],
+    [resumeId, supabase, change],
   );
 
   // ── Step 3: flush, versions, restore ──────────────────────────────────────
@@ -1000,9 +1038,13 @@ export function EditorProvider({
           if (result.reason === "revision_conflict") {
             conflictRef.current = true;
             setConflict(true);
+            setSaveStatus("failed");
+            setLastError(describeRpcError(result.reason));
+          } else {
+            // The restore is atomic, so the draft is as saved as it was before;
+            // leaving "failed" here would lock every Restore button.
+            setSaveStatus("saved");
           }
-          setSaveStatus("failed");
-          setLastError(describeRpcError(result.reason));
           return { ok: false as const, message: describeRpcError(result.reason) };
         }
         // The restore replaced every section/entry/bullet with new rows, so
@@ -1013,6 +1055,8 @@ export function EditorProvider({
         await refetchDraft({ force: true });
         undoStack.current = [];
         redoStack.current = [];
+        editStartRef.current.clear();
+        aliasRef.current.clear();
         syncStackDepth();
         setSaveStatus("saved");
         setLastError(null);
@@ -1028,16 +1072,19 @@ export function EditorProvider({
   // ── Undo / redo ───────────────────────────────────────────────────────────
   const undo = useCallback(async () => {
     if (conflict) return;
+    // Anything still being typed is saved first, so it is what gets undone.
+    await flushPendingSaves();
     const thunk = undoStack.current.pop();
     syncStackDepth();
-    if (thunk) await thunk();
-  }, [conflict, syncStackDepth]);
+    if (thunk) await thunk("redo");
+  }, [conflict, syncStackDepth, flushPendingSaves]);
   const redo = useCallback(async () => {
     if (conflict) return;
+    await flushPendingSaves();
     const thunk = redoStack.current.pop();
     syncStackDepth();
-    if (thunk) await thunk();
-  }, [conflict, syncStackDepth]);
+    if (thunk) await thunk("replay");
+  }, [conflict, syncStackDepth, flushPendingSaves]);
 
   const reconcile = useCallback(() => {
     router.refresh();

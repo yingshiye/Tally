@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 export type ActionMenuItem = {
   label: string;
@@ -23,6 +24,7 @@ export function ActionMenu({
   items,
   onOpenChange,
   className = "",
+  menuClassName,
   icon,
 }: {
   label: string;
@@ -30,6 +32,8 @@ export function ActionMenu({
   onOpenChange?: (open: boolean) => void;
   /** Classes for the ⋯ button itself — use them to place it inside the (positioned) element the menu acts on. */
   className?: string;
+  /** Overrides where the open menu sits, for callers inside a container that would clip it. */
+  menuClassName?: string;
   /** Replaces the ⋯ glyph; the caller then supplies all of the button styling. */
   icon?: React.ReactNode;
 }) {
@@ -86,7 +90,7 @@ export function ActionMenu({
         <div
           id={menuId}
           role="menu"
-          className="absolute right-0 top-full z-30 mt-2 w-44 rounded-md border border-border bg-card p-1 text-xs shadow-md"
+          className={cn("absolute right-0 top-full z-30 mt-2 w-44 rounded-md border border-border bg-card p-1 text-xs shadow-md", menuClassName)}
           style={{ fontFamily: "var(--font-sans)", fontStyle: "normal", fontWeight: 400 }}
         >
           {items.map((item) => (
