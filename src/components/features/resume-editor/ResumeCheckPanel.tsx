@@ -14,7 +14,7 @@ const SEVERITY_META: Record<Severity, { icon: typeof AlertCircle; label: string;
   suggestion: { icon: Lightbulb, label: "Suggestions", className: "text-info-text" },
 };
 
-export function ResumeCheckPanel({ userId }: { userId: string }) {
+export function ResumeCheckPanel({ userId, onLocate }: { userId: string; onLocate: () => void }) {
   const { draft, library, style, setStyle } = useEditor();
   const { measurements } = useMeasurements();
   const { isDismissed, dismiss, pruneTo, restoreAll, dismissedCount } = useDismissedFindings(userId, draft.resume.id);
@@ -65,13 +65,17 @@ export function ResumeCheckPanel({ userId }: { userId: string }) {
 
   const locate = (finding: Finding) => {
     if (!finding.targetId) return;
-    const el =
-      document.querySelector(`[data-entry-id="${finding.targetId}"]`) ??
-      document.querySelector(`[data-bullet-id="${finding.targetId}"]`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      (el as HTMLElement).animate([{ background: "rgba(250,204,21,0.35)" }, { background: "transparent" }], { duration: 1200 });
-    }
+    onLocate();
+    // Wait a frame so the editing view is laid out before scrolling to it.
+    requestAnimationFrame(() => {
+      const el =
+        document.querySelector(`[data-entry-id="${finding.targetId}"]`) ??
+        document.querySelector(`[data-bullet-id="${finding.targetId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        (el as HTMLElement).animate([{ background: "rgba(250,204,21,0.35)" }, { background: "transparent" }], { duration: 1200 });
+      }
+    });
   };
 
   const fix = (finding: Finding) => {

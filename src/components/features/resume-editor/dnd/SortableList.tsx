@@ -9,7 +9,12 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 
 /**
  * A vertical sortable list. `ids` is the current order; `onReorder` receives
@@ -31,11 +36,14 @@ export function SortableList({
   id,
   ids,
   onReorder,
+  layout = "vertical",
   children,
 }: {
   id: string;
   ids: string[];
   onReorder: (orderedIds: string[]) => void;
+  /** "wrap" is for items that flow left-to-right and wrap onto new lines (skill chips). */
+  layout?: "vertical" | "wrap";
   children: React.ReactNode;
 }) {
   const sensors = useSensors(
@@ -56,7 +64,7 @@ export function SortableList({
 
   return (
     <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+      <SortableContext items={ids} strategy={layout === "wrap" ? rectSortingStrategy : verticalListSortingStrategy}>
         {children}
       </SortableContext>
     </DndContext>

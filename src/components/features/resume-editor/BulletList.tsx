@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Trash2, ChevronUp, ChevronDown, BookmarkPlus, Library } from "lucide-react";
+import { Plus, Trash2, BookmarkPlus, Library } from "lucide-react";
+import { ActionMenu } from "./ActionMenu";
 import { useEditor } from "./useEditorController";
 import { SortableItem } from "./dnd/SortableItem";
 import { SortableList } from "./dnd/SortableList";
 import { SaveAsLibraryBulletDialog } from "./SaveAsLibraryBulletDialog";
-import { Tooltip } from "@/components/ui/tooltip";
 import type { ResumeEntryBullet } from "@/lib/resume/types";
 
 export function BulletList({ entryId, hasSourceBlock, addLabel = "Add bullet" }: { entryId: string; hasSourceBlock: boolean; addLabel?: string }) {
@@ -37,8 +37,6 @@ export function BulletList({ entryId, hasSourceBlock, addLabel = "Add bullet" }:
               key={bullet.id}
               bullet={bullet}
               index={i}
-              total={bullets.length}
-              entryId={entryId}
               entryLabel={entry?.title || entry?.organization || "Untitled entry"}
             />
           ))}
@@ -81,31 +79,20 @@ export function BulletList({ entryId, hasSourceBlock, addLabel = "Add bullet" }:
 function BulletRow({
   bullet,
   index,
-  total,
-  entryId,
   entryLabel,
 }: {
   bullet: ResumeEntryBullet;
   index: number;
-  total: number;
-  entryId: string;
   entryLabel: string;
 }) {
-  const { updateBullet, removeBullet, reorderBullets, draft } = useEditor();
+  const { updateBullet, removeBullet } = useEditor();
   const [saveOpen, setSaveOpen] = useState(false);
-
-  const move = (dir: -1 | 1) => {
-    const ids = draft.bullets.filter((b) => b.entry_id === entryId).sort((a, b) => a.sort_order - b.sort_order).map((b) => b.id);
-    const to = index + dir;
-    if (to < 0 || to >= ids.length) return;
-    [ids[index], ids[to]] = [ids[to], ids[index]];
-    void reorderBullets(entryId, ids);
-  };
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <li data-bullet-id={bullet.id} className="group" style={{ marginBottom: 1 }}>
+    <li data-bullet-id={bullet.id} className="group relative" style={{ marginBottom: 1 }}>
       <SortableItem id={bullet.id} handleLabel="Reorder bullet">
-        <div className="flex items-start gap-1">
+        <div className={`flex items-start gap-1 rounded-sm ${menuOpen ? "outline outline-2 outline-offset-2 outline-primary" : ""}`}>
           <textarea
             value={bullet.content}
             onChange={(e) => updateBullet(bullet.id, e.target.value)}
@@ -124,37 +111,18 @@ function BulletRow({
               }
             }}
           />
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 print:hidden">
-            <MiniBtn label="Move bullet up" onClick={() => move(-1)} disabled={index === 0}>
-              <ChevronUp className="h-3 w-3" />
-            </MiniBtn>
-            <MiniBtn label="Move bullet down" onClick={() => move(1)} disabled={index === total - 1}>
-              <ChevronDown className="h-3 w-3" />
-            </MiniBtn>
-            <MiniBtn label="Save as library bullet" onClick={() => setSaveOpen(true)}>
-              <BookmarkPlus className="h-3 w-3" />
-            </MiniBtn>
-            <MiniBtn label="Delete bullet" onClick={() => void removeBullet(bullet.id)}>
-              <Trash2 className="h-3 w-3" />
-            </MiniBtn>
-          </div>
+          <ActionMenu
+            label="Bullet actions"
+            onOpenChange={setMenuOpen}
+            className="absolute -right-6 top-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+            items={[
+              { label: "Save as library bullet", icon: <BookmarkPlus className="h-3.5 w-3.5" />, onSelect: () => setSaveOpen(true) },
+              { label: "Delete bullet", icon: <Trash2 className="h-3.5 w-3.5" />, danger: true, onSelect: () => void removeBullet(bullet.id) },
+            ]}
+          />
         </div>
       </SortableItem>
       {saveOpen && <SaveAsLibraryBulletDialog bulletId={bullet.id} open={saveOpen} onOpenChange={setSaveOpen} />}
     </li>
-  );
-}
-
-function MiniBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
-  const button = (
-    <button type="button" aria-label={label} onClick={onClick} disabled={disabled} className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 ">
-      {children}
-    </button>
-  );
-
-  return (
-    <Tooltip label={label}>
-      {disabled ? <span className="inline-flex">{button}</span> : button}
-    </Tooltip>
   );
 }
