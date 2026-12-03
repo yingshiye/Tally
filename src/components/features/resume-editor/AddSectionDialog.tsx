@@ -22,7 +22,8 @@ import {
 import type { LayoutKind } from "@/lib/resume/types";
 import { useEditor } from "./useEditorController";
 
-export function AddSectionDialog() {
+/** `inline` renders a quiet text button that matches "Add entry" on the page itself. */
+export function AddSectionDialog({ inline = false }: { inline?: boolean }) {
   const { addSection } = useEditor();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -43,9 +44,15 @@ export function AddSectionDialog() {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} className="w-full gap-1.5">
-        <Plus className="h-4 w-4" /> Add section
-      </Button>
+      {inline ? (
+        <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground" onClick={() => setOpen(true)}>
+          <Plus className="h-3 w-3" /> Add section
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)} className="w-full gap-1.5">
+          <Plus className="h-4 w-4" /> Add section
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

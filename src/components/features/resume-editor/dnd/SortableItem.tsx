@@ -43,3 +43,44 @@ export function SortableItem({
     </div>
   );
 }
+
+/**
+ * One inline sortable chip (a single skill inside a wrapping line). Unlike
+ * SortableItem it draws no handle of its own: `children` receives the handle
+ * button so the caller can tuck it into a hover toolbar.
+ */
+export function SortableChip({
+  id,
+  handleLabel,
+  className,
+  children,
+}: {
+  id: string;
+  handleLabel: string;
+  className?: string;
+  children: (handle: React.ReactNode) => React.ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const handle = (
+    <Tooltip label={handleLabel}>
+      <button
+        type="button"
+        className="cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+        aria-label={handleLabel}
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical className="h-2.5 w-2.5" />
+      </button>
+    </Tooltip>
+  );
+  return (
+    <span
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}
+      className={className}
+    >
+      {children(handle)}
+    </span>
+  );
+}

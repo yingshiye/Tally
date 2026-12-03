@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Trash2, ChevronUp, ChevronDown, MoveRight, RefreshCw, BookmarkPlus } from "lucide-react";
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
+import { ActionMenu } from "./ActionMenu";
 import { useEditor } from "./useEditorController";
-import { SortableItem } from "./dnd/SortableItem";
+import { useEntrySelection } from "./EntrySelection";
+import { SortableChip, SortableItem } from "./dnd/SortableItem";
+import { SortableList } from "./dnd/SortableList";
 import { BulletList } from "./BulletList";
-import { LibraryUpdateDialog } from "./LibraryUpdateDialog";
 import { EducationExtraLines } from "./EducationExtras";
 import { isProjectSection } from "./PrintDocument";
-import { SaveEntryToLibraryDialog } from "./SaveEntryToLibraryDialog";
 import { MonthPicker } from "@/components/ui/date-picker";
 import { Tooltip } from "@/components/ui/tooltip";
 import { formatDateRange, formatMonth } from "@/lib/resume/dates";
@@ -25,100 +26,26 @@ const inputStyle: React.CSSProperties = {
 export function EntryCard({
   entry,
   section,
-  index,
-  total,
-  sectionEntryIds,
 }: {
   entry: ResumeEntry;
   section: ResumeSection;
-  index: number;
-  total: number;
-  sectionEntryIds: string[];
 }) {
-  const { draft, style, updateEntry, removeEntry, moveEntryToPosition } = useEditor();
-  const [updateOpen, setUpdateOpen] = useState(false);
-  const [saveEntryOpen, setSaveEntryOpen] = useState(false);
-  const [selected, setSelected] = useState(false);
-
-  const compatibleSections = useMemo(
-    () => draft.sections.filter((s) => s.layout_kind === section.layout_kind && s.id !== section.id),
-    [draft.sections, section],
-  );
-
-  const hasLibraryLink = entry.source_block_id !== null;
-
-  const moveWithin = (dir: -1 | 1) => {
-    const to = index + dir;
-    if (to < 0 || to >= total) return;
-    const next = [...sectionEntryIds];
-    [next[index], next[to]] = [next[to], next[index]];
-    void moveEntryToPosition(entry.id, section.id, next);
-  };
-
-  const moveToSection = (targetSectionId: string) => {
-    const targetIds = draft.entries
-      .filter((e) => e.section_id === targetSectionId)
-      .sort((a, b) => a.sort_order - b.sort_order)
-      .map((e) => e.id);
-    void moveEntryToPosition(entry.id, targetSectionId, [...targetIds, entry.id]);
-  };
+  const { style, updateEntry } = useEditor();
+  const { selectedEntryId, selectEntry } = useEntrySelection();
+  const selected = selectedEntryId === entry.id;
+  const select = () => selectEntry(entry.id);
 
   return (
     <SortableItem id={entry.id} handleLabel="Reorder entry">
+      {/* Click and key-up rather than focus: selecting can reopen the right
+          panel, and that reflow must not land between mouse-down and click. */}
       <div
         data-entry-id={entry.id}
-        className="group relative"
-        tabIndex={0}
-        onClick={() => setSelected(true)}
-        onFocus={() => setSelected(true)}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setSelected(false);
-        }}
+        data-selected={selected || undefined}
+        onClickCapture={select}
+        onKeyUpCapture={select}
+        className={`group/entry relative rounded-sm ${selected ? "outline outline-1 outline-offset-2 outline-primary/50 print:outline-0" : ""}`}
       >
-        <div className={`absolute left-full top-0 z-20 ml-2 flex items-center gap-0.5 rounded-md bg-card/95 p-0.5 shadow-sm ring-1 ring-border transition-opacity print:hidden   ${selected ? "opacity-100" : "pointer-events-none opacity-0"}`}>
-          {hasLibraryLink && (
-            <EntryIconBtn label="View library changes" onClick={() => setUpdateOpen(true)}>
-              <RefreshCw className="h-3.5 w-3.5" />
-            </EntryIconBtn>
-          )}
-          {!hasLibraryLink && (
-            <EntryIconBtn label="Save entry to library" onClick={() => setSaveEntryOpen(true)}>
-              <BookmarkPlus className="h-3.5 w-3.5" />
-            </EntryIconBtn>
-          )}
-          <EntryIconBtn label="Move entry up" onClick={() => moveWithin(-1)} disabled={index === 0}>
-            <ChevronUp className="h-3.5 w-3.5" />
-          </EntryIconBtn>
-          <EntryIconBtn label="Move entry down" onClick={() => moveWithin(1)} disabled={index === total - 1}>
-            <ChevronDown className="h-3.5 w-3.5" />
-          </EntryIconBtn>
-          {compatibleSections.length > 0 && (
-            <div className="relative">
-              <select
-                aria-label="Move entry to section"
-                className="h-6 cursor-pointer rounded border border-border bg-card text-xs"
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) moveToSection(e.target.value);
-                }}
-              >
-                <option value="">Move to…</option>
-                {compatibleSections.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
-              <MoveRight className="pointer-events-none absolute right-1 top-1 hidden h-3 w-3" />
-            </div>
-          )}
-          {/* Wording matters: this only detaches the entry from this resume.
-              The master library block, if there is one, is untouched. */}
-          <EntryIconBtn label="Remove from this resume" onClick={() => void removeEntry(entry.id)}>
-            <Trash2 className="h-3.5 w-3.5" />
-          </EntryIconBtn>
-        </div>
-
         {section.layout_kind === "entry" && <EntryLayout entry={entry} onUpdate={(p) => updateEntry(entry.id, p)} dateFormat={style.date_format} projectHeading={isProjectSection(section.title) && !entry.location} />}
         {section.layout_kind === "education" && <EducationLayout entry={entry} onUpdate={(p) => updateEntry(entry.id, p)} dateFormat={style.date_format} />}
         {section.layout_kind === "skills" && <SkillsLayout entry={entry} onUpdate={(p) => updateEntry(entry.id, p)} />}
@@ -126,13 +53,10 @@ export function EntryCard({
         {(section.layout_kind === "entry" || section.layout_kind === "education") && (
           <BulletList
             entryId={entry.id}
-            hasSourceBlock={hasLibraryLink}
+            hasSourceBlock={entry.source_block_id !== null}
             addLabel={section.layout_kind === "education" ? "Add bullet (e.g. GPA, honors, relevant coursework)" : undefined}
           />
         )}
-
-        {updateOpen && <LibraryUpdateDialog entryId={entry.id} open={updateOpen} onOpenChange={setUpdateOpen} />}
-        {saveEntryOpen && <SaveEntryToLibraryDialog entryId={entry.id} open={saveEntryOpen} onOpenChange={setSaveEntryOpen} />}
       </div>
     </SortableItem>
   );
@@ -245,117 +169,105 @@ function SkillsLayout({ entry, onUpdate }: { entry: ResumeEntry; onUpdate: Updat
     26,
     Math.max(10, ...categories.map((category) => category.label.length + 1)),
   );
+  const [menuCat, setMenuCat] = useState<number | null>(null);
   const setCategories = (next: SkillsData["categories"]) => onUpdate({ skills_data: { categories: next } });
 
   const patchCategory = (i: number, patch: Partial<SkillsData["categories"][number]>) =>
     setCategories(categories.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
-  const moveIn = <T,>(list: T[], from: number, dir: -1 | 1): T[] | null => {
-    const to = from + dir;
-    if (to < 0 || to >= list.length) return null;
-    const next = [...list];
-    [next[from], next[to]] = [next[to], next[from]];
-    return next;
-  };
+  // Categories and skills have no database ids, so drag ids are positional
+  // ("cat:2", "item:2:5") and mapped straight back to indices on drop.
+  const categoryIds = categories.map((_, i) => `cat:${i}`);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      {categories.map((cat, i) => (
-        <div
-          key={i}
-          className="group/cat relative grid items-start gap-x-1.5"
-          style={{ gridTemplateColumns: `${labelWidth}ch auto minmax(0, 1fr)` }}
-        >
-          <input
-            value={cat.label}
-            onChange={(e) => patchCategory(i, { label: e.target.value })}
-            placeholder="Category"
-            aria-label={`Skill category ${i + 1} name`}
-            style={{ ...inputStyle, fontWeight: 700, width: "100%" }}
-          />
-          <span style={{ fontWeight: 700 }}>:</span>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              {cat.items.map((item, k) => (
-                <span key={k} className="group/item relative inline-flex shrink-0 items-center">
-                  <input
-                    value={item}
-                    size={Math.max(3, item.length)}
-                    onChange={(e) =>
-                      patchCategory(i, { items: cat.items.map((s, m) => (m === k ? e.target.value : s)) })
-                    }
-                    aria-label={`${cat.label || `Category ${i + 1}`} skill ${k + 1}`}
-                    className="min-w-[3ch] max-w-full [field-sizing:content]"
-                    style={inputStyle}
-                  />
-                  {k < cat.items.length - 1 && <span aria-hidden="true">,</span>}
-                  <span className="absolute left-0 top-full z-20 hidden items-center rounded bg-card p-0.5 shadow-sm ring-1 ring-border group-hover/item:inline-flex group-focus-within/item:inline-flex print:hidden">
-                    <MicroBtn
-                      label={`Move skill ${k + 1} left`}
-                      disabled={k === 0}
-                      onClick={() => {
-                        const next = moveIn(cat.items, k, -1);
-                        if (next) patchCategory(i, { items: next });
-                      }}
+      <SortableList
+        id={`skill-categories:${entry.id}`}
+        ids={categoryIds}
+        onReorder={(next) => setCategories(next.map((id) => categories[Number(id.slice(4))]))}
+      >
+        {categories.map((cat, i) => (
+          <SortableItem key={i} id={`cat:${i}`} handleLabel={`Reorder category ${cat.label || i + 1}`}>
+            <div
+              className={`group/cat relative grid items-start gap-x-1.5 rounded-sm ${menuCat === i ? "outline outline-2 outline-offset-2 outline-primary" : ""}`}
+              style={{ gridTemplateColumns: `${labelWidth}ch auto minmax(0, 1fr)` }}
+            >
+              <input
+                value={cat.label}
+                onChange={(e) => patchCategory(i, { label: e.target.value })}
+                placeholder="Category"
+                aria-label={`Skill category ${i + 1} name`}
+                style={{ ...inputStyle, fontWeight: 700, width: "100%" }}
+              />
+              <span style={{ fontWeight: 700 }}>:</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <SortableList
+                  id={`skills:${entry.id}:${i}`}
+                  layout="wrap"
+                  ids={cat.items.map((_, k) => `item:${i}:${k}`)}
+                  onReorder={(next) =>
+                    patchCategory(i, { items: next.map((id) => cat.items[Number(id.split(":")[2])]) })
+                  }
+                >
+                  {cat.items.map((item, k) => (
+                    <SortableChip
+                      key={k}
+                      id={`item:${i}:${k}`}
+                      handleLabel={`Reorder ${item || "skill"}`}
+                      className="group/item relative inline-flex shrink-0 items-center"
                     >
-                      <ChevronUp className="h-2.5 w-2.5 -rotate-90" />
-                    </MicroBtn>
-                    <MicroBtn
-                      label={`Move skill ${k + 1} right`}
-                      disabled={k === cat.items.length - 1}
-                      onClick={() => {
-                        const next = moveIn(cat.items, k, 1);
-                        if (next) patchCategory(i, { items: next });
-                      }}
-                    >
-                      <ChevronDown className="h-2.5 w-2.5 -rotate-90" />
-                    </MicroBtn>
-                    <MicroBtn
-                      label={`Delete skill ${k + 1}`}
-                      onClick={() => patchCategory(i, { items: cat.items.filter((_, m) => m !== k) })}
-                    >
-                      <Trash2 className="h-2.5 w-2.5" />
-                    </MicroBtn>
-                  </span>
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={() => patchCategory(i, { items: [...cat.items, "New skill"] })}
-                className="rounded text-xs text-muted-foreground opacity-0 transition-opacity hover:text-muted-foreground focus:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 group-hover/cat:opacity-100 group-focus-within/cat:opacity-100 print:hidden"
-              >
-                + skill
-              </button>
-          </div>
-          <span className="absolute -right-1 top-0 z-10 hidden items-center gap-0.5 rounded bg-card p-0.5 shadow-sm ring-1 ring-border group-hover/cat:flex group-focus-within/cat:flex print:hidden">
-              <MicroBtn
-                label={`Move category ${i + 1} up`}
-                disabled={i === 0}
-                onClick={() => {
-                  const next = moveIn(categories, i, -1);
-                  if (next) setCategories(next);
-                }}
-              >
-                <ChevronUp className="h-3 w-3" />
-              </MicroBtn>
-              <MicroBtn
-                label={`Move category ${i + 1} down`}
-                disabled={i === categories.length - 1}
-                onClick={() => {
-                  const next = moveIn(categories, i, 1);
-                  if (next) setCategories(next);
-                }}
-              >
-                <ChevronDown className="h-3 w-3" />
-              </MicroBtn>
-              <MicroBtn
-                label={`Delete category ${i + 1}`}
-                onClick={() => setCategories(categories.filter((_, j) => j !== i))}
-              >
-                <Trash2 className="h-3 w-3" />
-              </MicroBtn>
-          </span>
-        </div>
-      ))}
+                      {(handle) => (
+                        <>
+                          <input
+                            value={item}
+                            size={Math.max(3, item.length)}
+                            onChange={(e) =>
+                              patchCategory(i, { items: cat.items.map((s, m) => (m === k ? e.target.value : s)) })
+                            }
+                            aria-label={`${cat.label || `Category ${i + 1}`} skill ${k + 1}`}
+                            className="min-w-[3ch] max-w-full [field-sizing:content]"
+                            style={inputStyle}
+                          />
+                          {k < cat.items.length - 1 && <span aria-hidden="true">,</span>}
+                          <span className="absolute left-0 top-full z-20 hidden items-center rounded bg-card p-0.5 shadow-sm ring-1 ring-border group-hover/item:inline-flex group-focus-within/item:inline-flex print:hidden">
+                            {handle}
+                            <MicroBtn
+                              label={`Delete skill ${k + 1}`}
+                              onClick={() => patchCategory(i, { items: cat.items.filter((_, m) => m !== k) })}
+                            >
+                              <Trash2 className="h-2.5 w-2.5" />
+                            </MicroBtn>
+                          </span>
+                        </>
+                      )}
+                    </SortableChip>
+                  ))}
+                </SortableList>
+                <button
+                  type="button"
+                  onClick={() => patchCategory(i, { items: [...cat.items, "New skill"] })}
+                  className="rounded text-xs text-muted-foreground opacity-60 transition-opacity hover:opacity-100 focus:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 group-hover/cat:opacity-100 group-focus-within/cat:opacity-100 print:hidden"
+                >
+                  + skill
+                </button>
+              </div>
+              <ActionMenu
+                label="Category actions"
+                onOpenChange={(open) => setMenuCat((cur) => (open ? i : cur === i ? null : cur))}
+                className="absolute -right-6 top-0 opacity-0 transition-opacity group-hover/cat:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+                items={[
+                  {
+                    label: "Delete category",
+                    icon: <Trash2 className="h-3.5 w-3.5" />,
+                    danger: true,
+                    onSelect: () => setCategories(categories.filter((_, j) => j !== i)),
+                  },
+                ]}
+              />
+            </div>
+          </SortableItem>
+        ))}
+      </SortableList>
       <button
         type="button"
         onClick={() => setCategories([...categories, { label: "New category", items: ["New skill"] }])}
@@ -385,26 +297,6 @@ function MicroBtn({
       onClick={onClick}
       disabled={disabled}
       className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-1 "
-    >
-      {children}
-    </button>
-  );
-
-  return (
-    <Tooltip label={label}>
-      {disabled ? <span className="inline-flex">{button}</span> : button}
-    </Tooltip>
-  );
-}
-
-function EntryIconBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
-  const button = (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded bg-card/80 p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
     >
       {children}
     </button>

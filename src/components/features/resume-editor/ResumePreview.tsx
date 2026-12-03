@@ -7,6 +7,8 @@ import { useMeasurements } from "./MeasurementContext";
 import { EditableHeader } from "./EditableHeader";
 import { SectionBlock } from "./SectionBlock";
 import { SortableList } from "./dnd/SortableList";
+import { AddSectionDialog } from "./AddSectionDialog";
+import { PrintPreview } from "./PrintPreview";
 import {
   PAGE_WIDTH_PX,
   DPI,
@@ -19,7 +21,20 @@ import { Tooltip } from "@/components/ui/tooltip";
 const PT_TO_PX = DPI / 72;
 const ZOOM_STEPS = [0.6, 0.75, 0.9, 1, 1.15, 1.3];
 
-export function ResumePreview() {
+export type ResumeView = "edit" | "preview";
+
+const VIEWS: { id: ResumeView; label: string }[] = [
+  { id: "edit", label: "Edit" },
+  { id: "preview", label: "Preview" },
+];
+
+export function ResumePreview({
+  view,
+  onViewChange,
+}: {
+  view: ResumeView;
+  onViewChange: (view: ResumeView) => void;
+}) {
   const { draft, style, reorderSections } = useEditor();
   const { measurements } = useMeasurements();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -83,7 +98,22 @@ export function ResumePreview() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border px-3 py-1.5 text-xs print:hidden">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-3 py-1.5 text-xs print:hidden">
+        <div role="group" aria-label="Resume view" className="flex shrink-0 gap-0.5 rounded-md border border-border p-0.5">
+          {VIEWS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              onClick={() => onViewChange(id)}
+              className={`rounded px-2.5 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 ${
+                view === id ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <span
           className={`flex shrink-0 items-center gap-1.5 ${overTarget ? "text-warning-text" : "text-muted-foreground"}`}
           role="status"
@@ -95,7 +125,7 @@ export function ResumePreview() {
           {overTarget && " — over target"}
         </span>
         <div
-          className="h-1.5 w-40 overflow-hidden rounded-full bg-muted"
+          className="h-1.5 w-24 overflow-hidden sm:w-40 rounded-full bg-muted"
           role="img"
           aria-label={`${fillPercent}% of the target length used`}
         >
@@ -115,7 +145,15 @@ export function ResumePreview() {
         </span>
       </div>
 
-      <div className="relative flex-1 overflow-hidden">
+      {view === "preview" && (
+        <div className="min-h-0 flex-1">
+          <PrintPreview />
+        </div>
+      )}
+
+      {/* Hidden rather than unmounted, so zoom and scroll position survive a
+          round trip through the preview. */}
+      <div className={`relative flex-1 overflow-hidden ${view === "edit" ? "" : "hidden"}`}>
         <div
           ref={scrollRef}
           className="h-full overflow-auto bg-gray-100 p-8 dark:bg-gray-900"
@@ -163,16 +201,13 @@ export function ResumePreview() {
                     ids={orderedSections.map((s) => s.id)}
                     onReorder={(ids) => void reorderSections(ids)}
                   >
-                    {orderedSections.map((section, i) => (
-                      <SectionBlock
-                        key={section.id}
-                        section={section}
-                        index={i}
-                        total={orderedSections.length}
-                        orderedSectionIds={orderedSections.map((s) => s.id)}
-                      />
+                    {orderedSections.map((section) => (
+                      <SectionBlock key={section.id} section={section} />
                     ))}
                   </SortableList>
+                  <div className="print:hidden">
+                    <AddSectionDialog inline />
+                  </div>
                 </div>
               </div>
             </div>

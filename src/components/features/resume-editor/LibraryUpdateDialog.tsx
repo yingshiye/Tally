@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { prepareLibraryUpdateComparison, type LibraryUpdateComparison } from "@/lib/resume/compare";
+import { LibraryFieldDiffView } from "./LibraryFieldDiffView";
 import { useEditor } from "./useEditorController";
 
 export function LibraryUpdateDialog({ entryId, open, onOpenChange }: { entryId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -80,7 +81,7 @@ export function LibraryUpdateDialog({ entryId, open, onOpenChange }: { entryId: 
               <Section title="Field changes">
                 {comparison.blockFieldDiffs.map((d) => (
                   <Row key={d.field} checked={fields.has(d.field)} onChange={() => toggle(fields, setFields, d.field)}>
-                    <span className="font-medium">{d.field}</span>: <span className="text-muted-foreground line-through">{String(d.entryValue ?? "—")}</span> → <span>{String(d.blockValue ?? "—")}</span>
+                    <LibraryFieldDiffView diff={d} />
                   </Row>
                 ))}
               </Section>
