@@ -86,7 +86,7 @@ export function ResumeDocumentContent({ snapshot }: { snapshot: ParsedSnapshot }
           <div style={{ fontSize: style.name_font_size_pt * PT_TO_PX, fontWeight: 700, fontVariant: "small-caps" }}>
             {snapshot.header.full_name ?? ""}
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "0 6px", marginTop: 2, fontSize: "0.91em" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "0 6px", marginTop: 2 }}>
             {[
               snapshot.header.phone && <span key="phone">{snapshot.header.phone}</span>,
               snapshot.header.email && <a key="email" href={`mailto:${snapshot.header.email}`}>{snapshot.header.email}</a>,
@@ -192,7 +192,7 @@ function PrintEntry({
 }) {
   if (layout === "skills") {
     return (
-      <div className="resume-print-entry" style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "0.91em" }}>
+      <div className="resume-print-entry" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {(entry.skills_data?.categories ?? []).map((cat, i) => (
           <div key={i}>
             <span style={{ fontWeight: 700 }}>{cat.label}: </span>
@@ -233,7 +233,7 @@ function PrintEntry({
               the dates on the italic second row; everything else is the reverse. */}
           {layout === "education" ? entry.location && <span>{entry.location}</span> : dates && <span>{dates}</span>}
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontStyle: "italic", fontSize: "0.91em" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontStyle: "italic" }}>
           <span>{layout === "education" ? educationSubtitle(edu) : (entry.organization ?? "")}</span>
           {layout === "education" ? dates && <span>{dates}</span> : entry.location && <span>{entry.location}</span>}
         </div>
@@ -246,7 +246,7 @@ function PrintEntry({
       {entry.subtitle && <div>{entry.subtitle}</div>}
 
       {entry.bullets.length > 0 && (
-        <ul style={{ fontSize: "0.91em" }}>
+        <ul>
           {entry.bullets.map((b, i) => (
             <li key={i} className="resume-print-bullet" style={{ marginBottom: bulletGapPx }}>
               {b.content}

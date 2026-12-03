@@ -190,7 +190,7 @@ function EntryLayout({ entry, onUpdate, dateFormat, projectHeading }: { entry: R
         <input value={entry.title ?? ""} onChange={(e) => onUpdate({ title: e.target.value })} placeholder="Title / Role" aria-label="Entry title" style={{ ...inputStyle, fontWeight: 700, flex: 1, minWidth: 0 }} />
         <DateRangeEditor entry={entry} onUpdate={onUpdate} dateFormat={dateFormat} />
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.91em" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
         <input value={entry.organization ?? ""} onChange={(e) => onUpdate({ organization: e.target.value })} placeholder="Organization" aria-label="Organization" style={{ ...inputStyle, fontStyle: "italic", flex: 1, minWidth: 0 }} />
         <input value={entry.location ?? ""} onChange={(e) => onUpdate({ location: e.target.value })} placeholder="Location" aria-label="Location" style={{ ...inputStyle, fontStyle: "italic", textAlign: "right", width: "20ch" }} />
       </div>
@@ -207,7 +207,7 @@ function EducationLayout({ entry, onUpdate, dateFormat }: { entry: ResumeEntry; 
         <input value={entry.title ?? ""} onChange={(e) => onUpdate({ title: e.target.value })} placeholder="School / University" aria-label="School" style={{ ...inputStyle, fontWeight: 700, flex: 1, minWidth: 0 }} />
         <input value={entry.location ?? ""} onChange={(e) => onUpdate({ location: e.target.value })} placeholder="Location" aria-label="Location" style={{ ...inputStyle, textAlign: "right", width: "18ch" }} />
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.91em" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
         <span style={{ display: "flex", flex: 1, alignItems: "baseline", fontStyle: "italic" }}>
           <input
             value={edu.degree ?? ""}

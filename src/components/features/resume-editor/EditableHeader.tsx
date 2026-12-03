@@ -42,7 +42,7 @@ export function EditableHeader() {
           fontFamily: "inherit",
         }}
       />
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "0 6px", marginTop: 2, fontSize: "0.91em" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "0 6px", marginTop: 2 }}>
         {(
           [
             ["phone", "Phone", h.phone],
