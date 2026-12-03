@@ -27,14 +27,13 @@ function sectionTitleInput(page: Page) {
 async function createResumeAndOpen(page: Page, name: string) {
   await page.goto("/resumes");
   await page.getByRole("button", { name: "New resume" }).click();
+  // Blank, so each test controls which sections exist. The default template
+  // pre-creates Education, Experience, Projects and Skills.
+  await page.locator("#resume-template").selectOption("blank");
   await page.locator("#resume-name").fill(name);
   await page.getByRole("button", { name: "Create resume" }).click();
-  // Open the editor for the row we just created.
-  const row = page.locator("div", { hasText: name }).first();
-  await expect(page.getByText(name).first()).toBeVisible();
-  await page.getByRole("link", { name: "Open editor" }).first().click();
+  // Creating a resume navigates straight to its editor.
   await page.waitForURL(/\/resumes\/[0-9a-f-]+$/);
-  void row;
 }
 
 test("signed-out access to the editor routes redirects to /login", async ({ page }) => {
@@ -64,7 +63,7 @@ test("editor: create, add section, add entry, edit header, add bullet, and persi
 
   // Add a section. The field is scoped to the dialog: once the section
   // exists, "Section title" also matches the inline input in the preview.
-  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("tabpanel", { name: "Library" }).getByRole("button", { name: "Add section" }).click();
   const addSectionDialog = page.getByRole("dialog", { name: "Add section" });
   await expect(addSectionDialog).toBeVisible();
   await addSectionDialog.getByLabel("Section title").fill("Experience");
@@ -114,7 +113,7 @@ test("editor: save checkpoint, view the snapshot, compare, and restore", async (
   await createResumeAndOpen(page, name);
 
   // Build enough of a resume to be worth versioning.
-  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("tabpanel", { name: "Library" }).getByRole("button", { name: "Add section" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add section" });
   await addDialog.getByLabel("Section title").fill("Experience");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -179,7 +178,7 @@ test("editor: version history snapshot scales to fit without horizontal overflow
   const name = `E2E Snapshot Fit ${Date.now()}`;
   await createResumeAndOpen(page, name);
 
-  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("tabpanel", { name: "Library" }).getByRole("button", { name: "Add section" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add section" });
   await addDialog.getByLabel("Section title").fill("Experience");
   await page.getByRole("button", { name: "Add", exact: true }).click();

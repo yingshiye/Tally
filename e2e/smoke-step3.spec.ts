@@ -50,10 +50,10 @@ test("smoke: block creation, library copy, and a real export through window.prin
   // ── Resume creation ────────────────────────────────────────────────────
   await page.goto("/resumes");
   await page.getByRole("button", { name: "New resume" }).click();
+  // Blank, so the test controls which sections exist.
+  await page.locator("#resume-template").selectOption("blank");
   await page.locator("#resume-name").fill(`Smoke Resume ${stamp}`);
   await page.getByRole("button", { name: "Create resume" }).click();
-  await expect(page.getByText(`Smoke Resume ${stamp}`).first()).toBeVisible();
-  await page.getByRole("link", { name: "Open editor" }).first().click();
   await page.waitForURL(/\/resumes\/[0-9a-f-]+$/);
   console.log("SMOKE: Resume creation OK");
 
@@ -66,7 +66,7 @@ test("smoke: block creation, library copy, and a real export through window.prin
   console.log("SMOKE: resume metadata OK");
 
   // ── Section + library copy ─────────────────────────────────────────────
-  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("tabpanel", { name: "Library" }).getByRole("button", { name: "Add section" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add section" });
   await addDialog.getByLabel("Section title").fill("Experience");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -74,9 +74,10 @@ test("smoke: block creation, library copy, and a real export through window.prin
   await expect(resumePane.getByLabel("Section title")).toHaveValue("Experience");
 
   await page.getByRole("button", { name: "From library" }).first().click();
-  await expect(page.getByText(`Smoke Block ${stamp}`).first()).toBeVisible();
-  await page.getByRole("button", { name: `Smoke Block ${stamp}` }).click();
-  await page.getByRole("button", { name: "Add to section" }).click();
+  const picker = page.getByRole("dialog", { name: "Add from library" });
+  // Anchored: each row also has an "Edit <block name>" button.
+  await picker.getByRole("button", { name: new RegExp(`^Smoke Block ${stamp}`) }).click();
+  await picker.getByRole("button", { name: "Add to section" }).click();
   await expect(page.locator("[data-entry-id]")).toHaveCount(1, { timeout: 15_000 });
   await expect(resumePane.getByLabel("Entry title")).toHaveValue("Software Engineer Intern");
   console.log("SMOKE: library copy into section OK");

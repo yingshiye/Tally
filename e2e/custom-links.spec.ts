@@ -36,10 +36,10 @@ function sectionTitleInput(page: Page) {
 async function createResumeAndOpen(page: Page, name: string) {
   await page.goto("/resumes");
   await page.getByRole("button", { name: "New resume" }).click();
+  // Blank, so the test controls which sections exist.
+  await page.locator("#resume-template").selectOption("blank");
   await page.locator("#resume-name").fill(name);
   await page.getByRole("button", { name: "Create resume" }).click();
-  await expect(page.getByText(name).first()).toBeVisible();
-  await page.getByRole("link", { name: "Open editor" }).first().click();
   await page.waitForURL(/\/resumes\/[0-9a-f-]+$/);
 }
 
@@ -80,7 +80,7 @@ test("editor: custom header links survive reload, library copy refetch, and chec
   await expect(page.getByText("Projects: https://example.com/projects")).toBeVisible({ timeout: 15_000 });
 
   // 2. Add a section — must not disturb the header.
-  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("tabpanel", { name: "Library" }).getByRole("button", { name: "Add section" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add section" });
   await addDialog.getByLabel("Section title").fill("Experience");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -90,9 +90,10 @@ test("editor: custom header links survive reload, library copy refetch, and chec
   // 3. Copy a block from the library — this runs copyBlock()'s refetchDraft(),
   // which replaces the whole client draft object from a fresh DB read.
   await page.getByRole("button", { name: "From library" }).first().click();
-  await expect(page.getByText(`Links Block ${stamp}`).first()).toBeVisible();
-  await page.getByRole("button", { name: `Links Block ${stamp}` }).click();
-  await page.getByRole("button", { name: "Add to section" }).click();
+  const picker = page.getByRole("dialog", { name: "Add from library" });
+  // Anchored: each row also has an "Edit <block name>" button.
+  await picker.getByRole("button", { name: new RegExp(`^Links Block ${stamp}`) }).click();
+  await picker.getByRole("button", { name: "Add to section" }).click();
   await expect(page.locator("[data-entry-id]")).toHaveCount(1, { timeout: 15_000 });
   await expect(page.getByText("Projects: https://example.com/projects")).toBeVisible();
   // Reload again: the refetch above must not have quietly reverted the DB row.
@@ -113,7 +114,9 @@ test("editor: custom header links survive reload, library copy refetch, and chec
   await expect(v1Row).toBeVisible();
   await v1Row.getByRole("button", { name: "View" }).click();
   await expect(history.getByText(/Read-only snapshot/)).toBeVisible();
-  await expect(history.getByText("Projects: https://example.com/projects")).toBeVisible();
+  // Located by target, not text: the snapshot (PDF) renderer formats the link
+  // text differently from the editor header.
+  await expect(history.locator('a[href="https://example.com/projects"]')).toContainText("Projects");
   await history.getByRole("button", { name: /Back to all versions/ }).click();
   await page.keyboard.press("Escape");
   await expect(history).toBeHidden();
