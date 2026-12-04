@@ -114,9 +114,9 @@ test("editor: custom header links survive reload, library copy refetch, and chec
   await expect(v1Row).toBeVisible();
   await v1Row.getByRole("button", { name: "View" }).click();
   await expect(history.getByText(/Read-only snapshot/)).toBeVisible();
-  // Located by target, not text: the snapshot (PDF) renderer formats the link
-  // text differently from the editor header.
-  await expect(history.locator('a[href="https://example.com/projects"]')).toContainText("Projects");
+  // The snapshot (PDF) renderer prints the label and the shortened URL, while
+  // the anchor still targets the raw URL.
+  await expect(history.locator('a[href="https://example.com/projects"]')).toHaveText("Projects: example.com/projects");
   await history.getByRole("button", { name: /Back to all versions/ }).click();
   await page.keyboard.press("Escape");
   await expect(history).toBeHidden();
