@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { DPI } from "@/lib/resume/measure";
 import { LINE_HEIGHT, SECTION_GAP_PT, BULLET_GAP_PT } from "@/lib/resume/style";
 import { formatDateRange } from "@/lib/resume/dates";
+import { printLinkText } from "@/lib/resume/link-text";
 import { educationSubtitle, EducationExtraLines } from "./EducationExtras";
 import type { ParsedSnapshot, SnapshotEntry } from "@/lib/resume/snapshot";
 
@@ -155,24 +156,10 @@ export function isProjectSection(title: string): boolean {
   return /project/i.test(title);
 }
 
-/**
- * Shows the human-readable form of a URL rather than the raw href when no
- * label is given — "github.com/someone" reads better in a printed header than
- * "https://github.com/someone/" and still parses cleanly for an ATS.
- */
 function PrintLink({ href, label }: { href: string; label?: string }) {
-  let text = label ?? href;
-  if (!label) {
-    try {
-      const u = new URL(href);
-      text = `${u.host}${u.pathname === "/" ? "" : u.pathname}`;
-    } catch {
-      text = href;
-    }
-  }
   return (
     <a href={href} rel="noreferrer">
-      {label ? `${label}: ${text}` : text}
+      {printLinkText(href, label)}
     </a>
   );
 }
