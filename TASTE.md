@@ -6,7 +6,7 @@ Before considering UI work complete:
 
 - Remove containers that do not improve grouping or comprehension.
 - Avoid nested cards and a card-per-row treatment.
-- Avoid gradients, glow shadows, glass effects, oversized radii, and decorative charts. The marketing landing page is the only place glass and soft color blobs are allowed (see `DESIGN.md`); never use them inside the app.
+- Avoid gradients, glow shadows, glass effects, oversized radii, and decorative charts. This includes the marketing pages.
 - Keep borders quiet and purposeful; prefer one enclosing border to many repeated borders.
 - Keep the accent color scarce so active and actionable elements remain clear.
 - Limit badges to states that need quick scanning; do not badge ordinary metadata.

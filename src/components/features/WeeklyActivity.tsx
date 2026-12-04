@@ -68,7 +68,7 @@ export function WeeklyActivity({
   return (
     <section
       aria-label="Applications per week"
-      className="rounded-lg border border-border bg-card px-4 py-3 sm:px-5"
+      className="flex flex-col rounded-lg border border-border bg-card px-4 py-3 sm:px-5"
     >
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-medium text-foreground">
@@ -102,7 +102,7 @@ export function WeeklyActivity({
           {total} in {page === 0 ? `the last ${WEEKS}` : "these"} weeks
         </p>
       </div>
-      <ul className="mt-3 flex h-16 items-end gap-1.5" role="list">
+      <ul className="mt-3 flex min-h-20 flex-1 items-end gap-1.5" role="list">
         {weeks.map((week) => {
           const isSelected = selectedWeek === week.key;
           const highlighted =

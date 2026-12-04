@@ -1,8 +1,8 @@
-# Tally
+# Strideward
 
 A full-stack workspace for running an internship search: track every application, keep upcoming interviews and deadlines visible, tailor resumes for individual roles, and monitor career pages for changes.
 
-![Tally dashboard](public/marketing/dashboard.png)
+![Strideward dashboard](public/marketing/dashboard.png)
 
 ## Features
 
@@ -11,7 +11,8 @@ A full-stack workspace for running an internship search: track every application
 - **Resume builder** — assemble tailored resumes from reusable entries and bullets, reorder content, tune layout settings, and preview the result live.
 - **Versioned exports** — run preflight checks, save snapshots, compare or restore versions, attach the submitted version to an application, and export to PDF.
 - **Career-page watchlist** — monitor job pages and surface content changes through a protected scheduled job.
-- **Interview preparation** — follow a three-week SWE recruiting sprint with linked NeetCode and LeetCode work, mock OAs, deliberate review, and persisted progress.
+- **Interview preparation** — work through the NeetCode 150 by pattern, track difficulty and review counts, keep notes per problem, and optionally share a read-only progress page.
+- **Job-description autofill** — paste a posting and have the application form filled in (needs `GEMINI_API_KEY`).
 - **DayPilot planner** — a Today screen with three priorities, a now/next card, a draggable day timeline, daily goals, Cmd+K capture to an inbox, and an optional token-protected capture endpoint. See `docs/daypilot/`.
 - **Private user data** — Supabase Auth and PostgreSQL row-level security isolate each user's records.
 
@@ -46,9 +47,12 @@ NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 CRON_SECRET=
+GEMINI_API_KEY=            # optional: job-description autofill
+PLANNER_CAPTURE_TOKEN=     # optional: external capture endpoint
+PLANNER_CAPTURE_USER_ID=   # optional: the one user that endpoint writes to
 ```
 
-`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are required by the app. The service-role key is server-only and is required by the watchlist checker; never expose it to client code. `CRON_SECRET` protects the scheduled endpoint.
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are required by the app. The service-role key is server-only and is required by the watchlist checker; never expose it to client code. `CRON_SECRET` protects the scheduled endpoint. The last three are optional and server-only; see `.env.example`.
 
 Apply the SQL files in `supabase/migrations/` to the Supabase project, then start the app:
 
@@ -73,13 +77,13 @@ Copy the local API URL, anon key, and service-role key into `.env.local`. The lo
 - Studio: `http://127.0.0.1:54323`
 - Mail viewer: `http://127.0.0.1:54324`
 
-For an existing project whose legacy application tables are already present, reset and apply the timestamped migrations with:
+Rebuild the local database from the migrations (this wipes local data):
 
 ```bash
 npx supabase db reset
 ```
 
-> **Legacy schema note:** `supabase/migrations/_create_applications.sql` predates the timestamped migration convention, so the Supabase CLI does not apply it automatically. When bootstrapping a completely new database, apply that file after `20250716233000_enable_moddatetime.sql` and before the remaining timestamped migrations. This ensures the `applications` and `events` tables—and the submitted-resume association—are created completely. Existing hosted projects that already contain those tables do not need this bootstrap step.
+> **Hosted projects created before `20250716233050_create_applications.sql`:** that migration replaces the old, untimestamped `_create_applications.sql` and changes nothing where `applications` and `events` already exist. It sorts before already-applied versions, so `supabase db push` refuses to run until you either record it as applied (`npx supabase migration repair --remote --status applied 20250716233050`) or push with `npx supabase db push --remote --include-all`.
 
 ## Commands
 
@@ -108,10 +112,12 @@ Database-level RLS and RPC checks live in `supabase/tests/`. Each test file docu
 | `/settings/[section]` | Settings: planner, calendar, capture, account |
 | `/dashboard` | Application pipeline, statistics, and upcoming events |
 | `/watchlist` | Career-page change monitor |
-| `/prep` | 21-day SWE interview preparation roadmap |
+| `/prep` | NeetCode 150 progress tracker |
+| `/p/[token]` | Public read-only prep progress share page |
 | `/resumes` | Resume list |
 | `/resumes/[resumeId]` | Resume editor, checks, versions, and export |
 | `/resume-blocks` | Reusable resume-entry and bullet library |
+| `POST /api/extract-job` | Job-description paste-to-autofill (signed-in users) |
 | `GET /api/planner/today` | Planner JSON for one day (signed-in users) |
 | `POST /api/planner/calendar-sync` | Token-protected Apple Calendar import; see `docs/daypilot/calendar-sync.md` |
 | `POST /api/planner/capture` | Bearer-token write-only inbox capture; see `docs/daypilot/capture-endpoint.md` |

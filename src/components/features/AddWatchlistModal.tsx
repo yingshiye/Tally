@@ -83,13 +83,13 @@ export function AddWatchlistModal({ userId }: { userId: string }) {
       <DialogTrigger asChild>
         <Button size="sm" className="gap-1.5">
           <Plus className="h-4 w-4" />
-          Add site
+          Add page
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-medium">
-            Add site
+            Add page
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-2">
@@ -126,7 +126,7 @@ export function AddWatchlistModal({ userId }: { userId: string }) {
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? "Adding…" : "Add site"}
+              {loading ? "Adding…" : "Add page"}
             </Button>
           </div>
         </form>

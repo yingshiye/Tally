@@ -8,6 +8,7 @@ import {
   BookOpenCheck,
   Eye,
   FileText,
+  Inbox,
   Layers,
   CalendarCheck,
   LayoutDashboard,
@@ -19,19 +20,41 @@ import {
   X,
 } from "lucide-react";
 import { LogoutButton } from "@/components/features/LogoutButton";
-import { CaptureOverlay } from "@/components/features/planner/CaptureOverlay";
+import { CaptureOverlay, openQuickCapture } from "@/components/features/planner/CaptureOverlay";
 import { Tooltip } from "@/components/ui/tooltip";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
-import { TallyMark } from "@/components/brand/TallyMark";
+import { BrandMark } from "@/components/brand/BrandMark";
 
+/** Grouped by what the person is doing; the first group needs no heading. */
 const navigation = [
+  {
+    heading: null,
+    items: [{ href: "/today", label: brand.modules.today, icon: CalendarCheck }],
+  },
+  {
+    heading: "Find roles",
+    items: [
+      { href: "/dashboard", label: brand.modules.applications, icon: LayoutDashboard },
+      { href: "/watchlist", label: "Watchlist", icon: Eye },
+    ],
+  },
+  {
+    heading: "Get ready",
+    items: [
+      { href: "/prep", label: "OA Prep", icon: BookOpenCheck },
+      { href: "/resumes", label: "Resumes", icon: FileText },
+      { href: "/resume-blocks", label: "Resume blocks", icon: Layers },
+    ],
+  },
+];
+
+/** Phone bottom bar: the four most used places; everything else is under More. */
+const phoneTabs = [
   { href: "/today", label: brand.modules.today, icon: CalendarCheck },
   { href: "/dashboard", label: brand.modules.applications, icon: LayoutDashboard },
   { href: "/prep", label: "OA Prep", icon: BookOpenCheck },
-  { href: "/watchlist", label: "Watchlist", icon: Eye },
   { href: "/resumes", label: "Resumes", icon: FileText },
-  { href: "/resume-blocks", label: "Resume blocks", icon: Layers },
 ];
 
 /** Sidebar labels are visible when expanded, so a tooltip only helps when collapsed to icons. */
@@ -102,7 +125,7 @@ export function DashboardShell({
       <div className="flex h-14 items-center border-b border-sidebar-border px-3">
         <Link href="/today" className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-            <TallyMark className="size-[18px]" />
+            <BrandMark className="size-[18px]" />
           </span>
           <span
             className={cn(
@@ -125,8 +148,45 @@ export function DashboardShell({
         </Tooltip>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 p-2" aria-label="Primary navigation">
-        {navigation.map((item) => {
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-2" aria-label="Primary navigation">
+        <NavTip enabled={collapsed} label="Quick capture (⌘K)">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              openQuickCapture();
+            }}
+            aria-label="Quick capture"
+            aria-keyshortcuts="Meta+K Control+K"
+            className={cn(
+              "mb-1 flex h-9 shrink-0 items-center gap-2.5 rounded-md border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:bg-sidebar-accent",
+              collapsed && "md:justify-center md:px-0",
+            )}
+          >
+            <Inbox className="size-4 shrink-0" />
+            <span className={cn("truncate", collapsed && "md:hidden")}>Quick capture</span>
+            <kbd className={cn("ml-auto font-sans text-xs text-muted-foreground", collapsed && "md:hidden")}>⌘K</kbd>
+          </button>
+        </NavTip>
+        {navigation.map((group) => (
+          <div
+            key={group.heading ?? "top"}
+            role={group.heading ? "group" : undefined}
+            aria-label={group.heading ?? undefined}
+            className="flex flex-col gap-1"
+          >
+            {group.heading && (
+              <p
+                aria-hidden="true"
+                className={cn(
+                  "px-2.5 pt-3 text-xs text-muted-foreground",
+                  collapsed && "md:mx-2 md:mt-2 md:h-0 md:overflow-hidden md:border-t md:border-sidebar-border md:p-0",
+                )}
+              >
+                {group.heading}
+              </p>
+            )}
+            {group.items.map((item) => {
           const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
           const Icon = item.icon;
           return (
@@ -158,7 +218,9 @@ export function DashboardShell({
               </Link>
             </NavTip>
           );
-        })}
+            })}
+          </div>
+        ))}
       </nav>
 
       <div className="space-y-1 border-t border-sidebar-border p-2">
@@ -235,20 +297,58 @@ export function DashboardShell({
         {sidebar}
       </aside>
       <div className={cn("min-w-0 transition-[padding] duration-200 md:pl-52", collapsed && "md:pl-[68px]")}>
-        <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-background px-4 md:hidden">
-          <Tooltip label="Open navigation">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-background pl-4 pr-2 md:hidden print:hidden">
+          <span className="flex size-7 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+            <BrandMark className="size-[18px]" />
+          </span>
+          <span className="flex-1 text-sm font-semibold">{brand.productName}</span>
+          <Tooltip label="Quick capture">
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation"
-              className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={openQuickCapture}
+              aria-label="Quick capture"
+              className="flex size-11 items-center justify-center rounded-md text-foreground hover:bg-muted"
             >
-              <Menu className="size-5" />
+              <Inbox className="size-5" />
             </button>
           </Tooltip>
-          <span className="ml-2 text-sm font-semibold">{brand.productName}</span>
         </header>
-        <main className="min-h-screen bg-background">{children}</main>
+        <main className="min-h-screen bg-background pb-16 md:pb-0 print:pb-0">{children}</main>
+        <nav
+          aria-label="Phone navigation"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
+        >
+          {phoneTabs.map(({ href, label, icon: Icon }) => {
+            const active = pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-14 flex-col items-center justify-center gap-1 text-[11px]",
+                  active ? "font-semibold text-primary" : "text-muted-foreground",
+                )}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+                {label}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={mobileOpen}
+            className="relative flex h-14 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground"
+          >
+            <Menu className="size-5" aria-hidden="true" />
+            More
+            {changedCount > 0 && (
+              <span aria-label={`${changedCount} watchlist changes`} className="absolute right-[30%] top-2.5 size-1.5 rounded-full bg-warning" />
+            )}
+          </button>
+        </nav>
         <CaptureOverlay />
       </div>
     </div>

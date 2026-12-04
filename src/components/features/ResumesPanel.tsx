@@ -3,7 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Copy, Pencil, SquarePen, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, Ellipsis, FileText, Pencil, SquarePen, Trash2 } from "lucide-react";
+import { formatAgo } from "@/lib/format/relative";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
@@ -32,7 +39,7 @@ export function ResumesPanel({
   return (
     <TooltipProvider>
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 rounded-md border border-border p-0.5 ">
           <button
             type="button"
@@ -67,11 +74,11 @@ export function ResumesPanel({
           </p>
         </Card>
       ) : (
-        <div className="flex flex-col gap-2">
+        <ul className="overflow-hidden rounded-lg border border-border bg-card divide-y divide-border">
           {resumes.map((resume) => (
             <ResumeRow key={resume.id} resume={resume} />
           ))}
-        </div>
+        </ul>
       )}
     </div>
     </TooltipProvider>
@@ -137,74 +144,62 @@ function ResumeRow({ resume }: { resume: Resume }) {
 
   return (
     <>
-      <Card className="flex-row items-center justify-between gap-4 px-4">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="truncate text-sm font-medium text-foreground">{resume.name}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {[resume.target_role, resume.target_company].filter(Boolean).join(" · ") ||
-              "No target role or company set"}
-          </p>
+      <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+            <FileText className="size-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-foreground">{resume.name}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {[resume.target_role, resume.target_company].filter(Boolean).join(" · ") ||
+                "No target role or company set"}
+            </p>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Tooltip label="Open editor">
-            <Link
-              href={`/resumes/${resume.id}`}
-              aria-label={`Open ${resume.name} editor`}
-              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <SquarePen className="h-3.5 w-3.5" />
+        <p className="w-28 shrink-0 text-xs text-muted-foreground" suppressHydrationWarning>
+          Edited {formatAgo(new Date(resume.updated_at))}
+        </p>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link href={`/resumes/${resume.id}`} aria-label={`Open ${resume.name} editor`}>
+              <SquarePen aria-hidden="true" />
+              Open editor
             </Link>
-          </Tooltip>
-          <Tooltip label="Rename">
-            <button
-              type="button"
-              aria-label={`Rename ${resume.name}`}
-              onClick={() => setRenameOpen(true)}
-              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-          </Tooltip>
-          <Tooltip label="Duplicate">
-            <button
-              type="button"
-              aria-label={`Duplicate ${resume.name}`}
-              onClick={handleDuplicate}
-              disabled={busy}
-              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-            >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-          </Tooltip>
-          <Tooltip label={resume.archived_at ? "Unarchive" : "Archive"}>
-            <button
-              type="button"
-              aria-label={`${resume.archived_at ? "Unarchive" : "Archive"} ${resume.name}`}
-              onClick={handleArchiveToggle}
-              disabled={busy}
-              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-            >
-              {resume.archived_at ? (
-                <ArchiveRestore className="h-3.5 w-3.5" />
-              ) : (
-                <Archive className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </Tooltip>
-          <Tooltip label="Delete permanently">
-            <button
-              type="button"
-              aria-label={`Delete ${resume.name} permanently`}
-              onClick={() => setDeleteOpen(true)}
-              className="rounded p-1.5 text-muted-foreground hover:bg-danger-bg hover:text-danger-text"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </Tooltip>
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleDuplicate} disabled={busy} aria-label={`Duplicate ${resume.name}`}>
+            <Copy aria-hidden="true" />
+            Duplicate
+          </Button>
+          <DropdownMenu>
+            <Tooltip label="Rename, archive, delete">
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`More actions for ${resume.name}`}
+                  className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
+                >
+                  <Ellipsis className="size-4" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+            </Tooltip>
+            <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
+              <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+                <Pencil aria-hidden="true" /> Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={busy} onSelect={handleArchiveToggle}>
+                {resume.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+                {resume.archived_at ? "Unarchive" : "Archive"}
+              </DropdownMenuItem>
+              <DropdownMenuItem destructive onSelect={() => setDeleteOpen(true)}>
+                <Trash2 aria-hidden="true" /> Delete permanently
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-      </Card>
+      </li>
       {error && !deleteOpen && (
-        <p className="px-1 text-xs text-danger-text">{error}</p>
+        <li className="px-4 py-2 text-xs text-danger-text">{error}</li>
       )}
 
       <RenameResumeModal resume={resume} open={renameOpen} onOpenChange={setRenameOpen} />

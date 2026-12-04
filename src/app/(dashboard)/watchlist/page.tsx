@@ -23,7 +23,7 @@ export default async function WatchlistPage() {
           Watchlist
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Sites you&apos;re monitoring for job openings.
+          Careers pages checked for new openings.
         </p>
       </div>
       <WatchlistPanel items={items ?? []} userId={user.id} />

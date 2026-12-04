@@ -10,6 +10,7 @@ import {
   type NeetCodeDifficulty,
 } from "@/lib/prep/neetcode150";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 type ProblemStatus = "not_started" | "review" | "completed";
 
@@ -75,6 +76,10 @@ export function NeetCode150Tracker({
     return counts;
   }, [progress]);
   const completionPercent = Math.round((completedCount / NEETCODE_TOTAL) * 100);
+
+  const nextProblem = NEETCODE_150.flatMap((c) => c.problems).find(
+    (problem) => !problem.premium && progress[problem.id] !== "completed",
+  );
 
   async function setStatus(problemId: string, nextStatus: ProblemStatus) {
     const previousStatus = progress[problemId] ?? "not_started";
@@ -188,7 +193,17 @@ export function NeetCode150Tracker({
         </div>
       )}
 
-      <div className="flex items-center justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {nextProblem ? (
+          <Button asChild className="max-w-full">
+            <a href={problemUrl(nextProblem.slug)} target="_blank" rel="noreferrer">
+              <span className="truncate">Continue: {nextProblem.title}</span>
+              <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        ) : (
+          <p className="text-sm font-medium text-success-text">All 150 solved.</p>
+        )}
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"
@@ -285,11 +300,12 @@ export function NeetCode150Tracker({
                           aria-label={isReview ? `Unflag ${problem.title} for review` : `Flag ${problem.title} for review`}
                           title={isReview ? "Unflag for review" : "Flag for review"}
                           className={cn(
-                            "shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60",
+                            "flex min-h-8 shrink-0 items-center gap-1.5 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60",
                             isReview && "text-warning",
                           )}
                         >
                           <Flag className="size-3.5" fill={isReview ? "currentColor" : "none"} />
+                          <span className="hidden text-xs md:inline">Review</span>
                         </button>
 
                         <button
@@ -299,11 +315,12 @@ export function NeetCode150Tracker({
                           aria-label={isNoteOpen ? `Hide note for ${problem.title}` : `${hasNote ? "Edit" : "Add"} note for ${problem.title}`}
                           title={isNoteOpen ? "Hide note" : hasNote ? "Edit note" : "Add note"}
                           className={cn(
-                            "shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground",
+                            "flex min-h-8 shrink-0 items-center gap-1.5 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
                             (hasNote || isNoteOpen) && "text-info",
                           )}
                         >
                           <StickyNote className="size-3.5" fill={hasNote ? "currentColor" : "none"} />
+                          <span className="hidden text-xs md:inline">Note</span>
                         </button>
 
                         <a
@@ -312,9 +329,10 @@ export function NeetCode150Tracker({
                           rel="noreferrer"
                           aria-label={`Open ${problem.title} on LeetCode`}
                           title="Open on LeetCode"
-                          className="shrink-0 text-muted-foreground hover:text-foreground"
+                          className="flex min-h-8 shrink-0 items-center gap-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                         >
                           <ExternalLink className="size-3.5" />
+                          <span className="hidden text-xs md:inline">LeetCode</span>
                         </a>
                       </div>
 

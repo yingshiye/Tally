@@ -1,4 +1,4 @@
-// Hand-written to match supabase/migrations/_create_applications.sql and
+// Hand-written to match supabase/migrations/20250716233050_create_applications.sql and
 // supabase/migrations/20260723090546_create_resume_builder.sql.
 // Replace with `npx supabase gen types typescript --local > src/types/supabase.ts`
 // once a local Supabase stack (Docker) is available.
@@ -210,20 +210,41 @@ export type Database = {
         };
         Relationships: [];
       };
+      application_status_history: {
+        Row: {
+          id: number;
+          application_id: string;
+          user_id: string;
+          status: ApplicationStatus;
+          changed_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       prep_shares: {
         Row: {
           user_id: string;
           token: string;
           display_name: string | null;
+          include_prep: boolean;
+          include_journey: boolean;
+          include_momentum: boolean;
           created_at: string;
         };
         Insert: {
+          include_prep?: boolean;
+          include_journey?: boolean;
+          include_momentum?: boolean;
           user_id: string;
           token?: string;
           display_name?: string | null;
           created_at?: string;
         };
         Update: {
+          include_prep?: boolean;
+          include_journey?: boolean;
+          include_momentum?: boolean;
           user_id?: string;
           token?: string;
           display_name?: string | null;
@@ -891,6 +912,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      get_public_progress_share: {
+        Args: { p_token: string };
+        Returns: unknown;
+      };
       get_public_prep_share: {
         Args: { p_token: string };
         Returns: {

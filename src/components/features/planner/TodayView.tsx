@@ -124,8 +124,7 @@ export function TodayView({ data, projects }: { data: TodayResponse; projects: P
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-primary">{brand.productName}</p>
-            <div className="mt-1 flex items-center gap-1">
+            <div className="flex items-center gap-1">
               <Tooltip label="Previous day"><Link href={nav(addDays(data.date, -1))} aria-label="Previous day" className={iconBtn}><ChevronLeft className="size-4" /></Link></Tooltip>
               <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{data.date === todayLocal ? brand.modules.today : fmtDateLong(data.date).split(",")[0]}<span className="ml-2 text-base font-normal text-muted-foreground">{fmtDateLong(data.date)}</span></h1>
               <Tooltip label="Next day"><Link href={nav(addDays(data.date, 1))} aria-label="Next day" className={iconBtn}><ChevronRight className="size-4" /></Link></Tooltip>
@@ -134,14 +133,12 @@ export function TodayView({ data, projects }: { data: TodayResponse; projects: P
           </div>
           <div className="flex items-center gap-1.5">
             {data.capacity.overloaded && <span className={cn(chip, tone.danger)} role="status">Overloaded</span>}
-            <Tooltip label="Add calendar event"><button type="button" aria-label="Add calendar event" className={iconBtn} onClick={() => setEventOpen(true)}><CalendarPlus className="size-4" /></button></Tooltip>
-            <Tooltip label="Open inbox">
-              <button type="button" aria-label={`Open inbox, ${data.inboxCount} items`} onClick={() => setInboxOpen(true)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
-                <Inbox className="size-3.5" aria-hidden /> <span className="tabular-nums">{data.inboxCount}</span>
-              </button>
-            </Tooltip>
-            <Tooltip label="Quick capture (⌘K)"><span className="hidden rounded-md border border-border px-1.5 py-1 text-[11px] text-muted-foreground md:inline">⌘K</span></Tooltip>
+            <Button type="button" size="sm" variant="outline" onClick={() => setEventOpen(true)}>
+              <CalendarPlus aria-hidden="true" /> Add event
+            </Button>
+            <Button type="button" size="sm" variant="outline" aria-label={`Open inbox, ${data.inboxCount} items`} onClick={() => setInboxOpen(true)}>
+              <Inbox aria-hidden="true" /> Inbox <span className="tabular-nums text-muted-foreground">{data.inboxCount}</span>
+            </Button>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -178,7 +175,7 @@ export function TodayView({ data, projects }: { data: TodayResponse; projects: P
         )}
       </section>
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-8">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-8">
         {/* Right column (first in the DOM so it leads on phones) */}
         <div className="flex flex-col gap-5 md:col-start-2 md:row-start-1">
           <section aria-labelledby="top3-h">

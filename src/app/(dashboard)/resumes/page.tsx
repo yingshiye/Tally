@@ -29,7 +29,7 @@ export default async function ResumesPage() {
           Resumes
         </h1>
         <p className="text-sm text-muted-foreground">
-          Manage your resume drafts, or open one in the editor to build it out.
+          Open one to edit it, or start a new draft.
         </p>
       </div>
       <ResumesPanel activeResumes={activeResumes ?? []} archivedResumes={archivedResumes ?? []} />

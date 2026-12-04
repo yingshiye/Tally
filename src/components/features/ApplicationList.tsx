@@ -10,27 +10,16 @@ import {
   SearchX,
 } from "lucide-react";
 import type { Tables } from "@/types/supabase";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { getNextEvent } from "@/lib/applications/next-event";
 import { normalizeCompany } from "@/lib/applications/duplicates";
 import { weekKeyOfDateString } from "@/lib/applications/weeks";
+import { statusLabel, type StatusFilter } from "@/lib/applications/stages";
 import { ApplicationRow } from "./ApplicationRow";
 
 type Application = Tables<"applications">;
 type Event = Tables<"events">;
-type StatusFilter = Application["status"] | "all";
 type SortColumn = "company" | "status" | "applied_date" | "next_step";
 type SortDirection = "asc" | "desc";
-
-const FILTERS: { label: string; value: StatusFilter }[] = [
-  { label: "All", value: "all" },
-  { label: "Wishlist", value: "wishlist" },
-  { label: "Applied", value: "applied" },
-  { label: "OA", value: "oa" },
-  { label: "Interview", value: "interview" },
-  { label: "Offer", value: "offer" },
-  { label: "Rejected", value: "rejected" },
-];
 
 const STATUS_ORDER: Record<Application["status"], number> = {
   wishlist: 0,
@@ -64,17 +53,21 @@ export function ApplicationList({
   applications,
   events,
   userId,
+  filter,
+  onFilterChange,
   weekFilter = null,
   onClearWeek,
 }: {
   applications: Application[];
   events: Event[];
   userId: string;
+  /** Stage picked in the overview above. */
+  filter: StatusFilter;
+  onFilterChange: (filter: StatusFilter) => void;
   /** Monday key (YYYY-MM-DD); only applications applied that week are shown. */
   weekFilter?: string | null;
   onClearWeek?: () => void;
 }) {
-  const [filter, setFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
   const [sortColumn, setSortColumn] = useState<SortColumn>("applied_date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -179,8 +172,7 @@ export function ApplicationList({
   }
 
   return (
-    <TooltipProvider>
-      <section
+    <section
         className="overflow-clip rounded-lg border border-border bg-card"
         aria-labelledby="applications-table-title"
       >
@@ -190,11 +182,23 @@ export function ApplicationList({
               id="applications-table-title"
               className="text-sm font-semibold text-foreground"
             >
-              Applications
+              {filter === "all" ? "All applications" : statusLabel(filter)}{" "}
+              <span className="font-normal tabular-nums text-muted-foreground">
+                ({sorted.length})
+              </span>
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {sorted.length}{" "}
-              {sorted.length === 1 ? "application" : "applications"}
+              {filter === "all" ? (
+                "Click a stage above to filter"
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onFilterChange("all")}
+                  className="rounded-sm underline underline-offset-2 hover:text-foreground"
+                >
+                  Show all stages
+                </button>
+              )}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
@@ -215,32 +219,12 @@ export function ApplicationList({
               />
               Group by company
             </label>
-            <div
-              className="scrollbar-visible flex gap-1 overflow-x-auto pb-1 sm:pb-0"
-              role="group"
-              aria-label="Filter applications by status"
-            >
-              {FILTERS.map((f) => (
-                <button
-                  key={f.value}
-                  onClick={() => setFilter(f.value)}
-                  aria-pressed={filter === f.value}
-                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-[color,background-color,transform] duration-150 active:scale-95 ${
-                    filter === f.value
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
           </div>
         </div>
         <div>
           <table className="w-full table-fixed border-collapse text-left">
             <thead className="sticky top-0 z-10">
-              <tr className="border-b border-border bg-muted text-[11px] uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-border bg-muted text-xs text-muted-foreground">
                 {COLUMNS.map((col) => {
                   const isActive = sortColumn === col.key;
                   const ariaSort = isActive
@@ -257,7 +241,7 @@ export function ApplicationList({
                       <button
                         type="button"
                         onClick={() => toggleSort(col.key)}
-                        className="flex items-center gap-1 whitespace-nowrap rounded-sm text-[11px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex items-center gap-1 whitespace-nowrap rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {col.label}
                         {isActive ? (
@@ -276,8 +260,8 @@ export function ApplicationList({
                     </th>
                   );
                 })}
-                <th className="w-[76px] px-2 py-2.5 text-right font-medium sm:w-[144px] sm:px-4">
-                  Actions
+                <th className="w-[56px] px-2 py-2.5 text-right font-medium sm:w-[176px] sm:px-4">
+                  <span className="sr-only sm:not-sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -307,7 +291,7 @@ export function ApplicationList({
                         <button
                           type="button"
                           onClick={() => {
-                            setFilter("all");
+                            onFilterChange("all");
                             setSearch("");
                             onClearWeek?.();
                           }}
@@ -420,6 +404,5 @@ export function ApplicationList({
           </table>
         </div>
       </section>
-    </TooltipProvider>
   );
 }
