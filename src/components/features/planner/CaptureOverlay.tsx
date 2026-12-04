@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { Check } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Tooltip } from "@/components/ui/tooltip";
 import { captureToInbox } from "@/lib/planner/server/actions";
 import { parseCapture } from "@/lib/planner/parse-capture";
+
+const OPEN_EVENT = "quick-capture:open";
+
+/** Lets a visible button anywhere in the shell open the same dialog as ⌘K. */
+export function openQuickCapture() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
 
 /**
  * Global quick capture: ⌘K / Ctrl+K from any page. Enter saves to the inbox and keeps the
@@ -25,8 +31,13 @@ export function CaptureOverlay() {
         setOpen((o) => { if (o) { setStatus("idle"); setCount(0); } return !o; });
       }
     }
+    const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, []);
 
   // Preview only: the real parse happens when the inbox item becomes a task, in the planner's time zone.
@@ -52,14 +63,6 @@ export function CaptureOverlay() {
 
   return (
     <>
-      <div className="fixed bottom-4 right-4 z-30 md:hidden">
-        <Tooltip label="Quick capture">
-          <button type="button" aria-label="Quick capture" onClick={() => setOpen(true)}
-            className="flex size-12 items-center justify-center rounded-full bg-foreground text-background shadow-md focus-visible:outline-2 focus-visible:outline-ring">
-            <Plus className="size-5" />
-          </button>
-        </Tooltip>
-      </div>
       <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setStatus("idle"); setCount(0); } }}>
         <DialogContent showCloseButton={false} className="top-[20%] translate-y-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); inputRef.current?.focus(); }}>
           <DialogTitle className="sr-only">Quick capture</DialogTitle>

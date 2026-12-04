@@ -1,97 +1,102 @@
 "use client";
 
 import type { Tables } from "@/types/supabase";
+import {
+  PIPELINE_STAGES,
+  SIDE_STAGES,
+  type ApplicationStatus,
+  type StatusFilter,
+} from "@/lib/applications/stages";
+import { cn } from "@/lib/utils";
 
 type Application = Tables<"applications">;
 
-const STAGES = [
-  { status: "applied", label: "Applied", fill: "bg-info" },
-  { status: "oa", label: "OA", fill: "bg-primary" },
-  { status: "interview", label: "Interview", fill: "bg-warning" },
-  { status: "offer", label: "Offer", fill: "bg-success" },
-] as const;
+/** The pipeline overview. Every number is also the filter for the table. */
+export function StatsBar({
+  applications,
+  filter,
+  onFilter,
+}: {
+  applications: Application[];
+  filter: StatusFilter;
+  onFilter: (filter: StatusFilter) => void;
+}) {
+  const count = (status: ApplicationStatus) =>
+    applications.filter((a) => a.status === status).length;
 
-export function StatsBar({ applications }: { applications: Application[] }) {
-  const total = applications.length;
-  const counts = STAGES.map((stage) => ({
-    ...stage,
-    count: applications.filter((a) => a.status === stage.status).length,
-  }));
-  const rejected = applications.filter((a) => a.status === "rejected").length;
-  const pipelineTotal = counts.reduce((sum, stage) => sum + stage.count, 0);
+  function stageButton(stage: { status: ApplicationStatus; label: string; fill: string }) {
+    const n = count(stage.status);
+    const selected = filter === stage.status;
+    return (
+      <button
+        key={stage.status}
+        type="button"
+        onClick={() => onFilter(selected ? "all" : stage.status)}
+        aria-pressed={selected}
+        className={cn(
+          "flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 transition-colors sm:min-w-[88px] sm:items-start sm:px-2.5",
+          selected ? "bg-accent ring-1 ring-inset ring-primary" : "hover:bg-muted",
+        )}
+      >
+        <span
+          className={cn(
+            "text-lg font-semibold leading-tight tabular-nums tracking-tight sm:text-xl",
+            n === 0 && "text-muted-foreground",
+          )}
+        >
+          {n}
+        </span>
+        <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
+          <span className={`size-2 shrink-0 rounded-full ${stage.fill}`} aria-hidden="true" />
+          {stage.label}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <section
       aria-label="Application overview"
-      className="flex flex-col gap-5 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:p-4 lg:flex-row lg:items-center lg:gap-5"
     >
-      <div className="sm:min-w-24">
-        <p className="text-3xl font-semibold leading-none tabular-nums tracking-tight">
-          {total}
-        </p>
-        <p className="mt-1.5 text-xs text-muted-foreground">applications</p>
-      </div>
+      <button
+        type="button"
+        onClick={() => onFilter("all")}
+        aria-pressed={filter === "all"}
+        aria-label={`Show all ${applications.length} applications`}
+        className="flex items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-muted lg:flex-col lg:items-start lg:gap-0"
+      >
+        <span className="text-3xl font-semibold leading-none tabular-nums tracking-tight">
+          {applications.length}
+        </span>
+        <span className="text-xs text-muted-foreground lg:mt-1.5">
+          {applications.length === 1 ? "application" : "applications"}
+        </span>
+      </button>
 
       <div className="min-w-0 flex-1">
         <div
-          className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted"
-          role="img"
-          aria-label={counts
-            .map((stage) => `${stage.count} ${stage.label}`)
-            .join(", ")}
+          className="mx-1 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted sm:mx-2.5"
+          aria-hidden="true"
         >
-          {counts.map(
+          {PIPELINE_STAGES.map(
             (stage) =>
-              stage.count > 0 && (
+              count(stage.status) > 0 && (
                 <div
                   key={stage.status}
                   className={`${stage.fill} transition-[flex-grow] duration-[400ms]`}
-                  style={{ flexGrow: stage.count, flexBasis: 0 }}
+                  style={{ flexGrow: count(stage.status), flexBasis: 0 }}
                 />
               ),
           )}
         </div>
-        <dl className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-2">
-          {counts.map((stage) => (
-            <div key={stage.status}>
-              <dd
-                className={`text-xl font-semibold leading-tight tabular-nums tracking-tight ${
-                  stage.count === 0
-                    ? "text-muted-foreground"
-                    : "text-foreground"
-                }`}
-              >
-                {stage.count}
-              </dd>
-              <dt className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
-                <span
-                  className={`size-2 shrink-0 rounded-full ${stage.fill}`}
-                  aria-hidden="true"
-                />
-                {stage.label}
-              </dt>
-            </div>
-          ))}
-        </dl>
-        {pipelineTotal === 0 && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Nothing in the pipeline yet.
-          </p>
-        )}
+        <div className="mt-1.5 grid grid-cols-4 gap-1 sm:flex sm:justify-between">
+          {PIPELINE_STAGES.map(stageButton)}
+        </div>
       </div>
 
-      <div className="border-border sm:min-w-20 sm:border-l sm:pl-6">
-        <p
-          className={`text-xl font-semibold leading-tight tabular-nums tracking-tight ${
-            rejected === 0 ? "text-muted-foreground" : "text-foreground"
-          }`}
-        >
-          {rejected}
-        </p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="size-2 rounded-full bg-danger" aria-hidden="true" />
-          Rejected
-        </p>
+      <div className="grid grid-cols-2 gap-1 border-t border-border pt-2 sm:flex lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+        {SIDE_STAGES.map(stageButton)}
       </div>
     </section>
   );

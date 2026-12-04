@@ -174,7 +174,7 @@ export function ResumeBlocksPanel({
           </p>
         </Card>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="overflow-hidden rounded-lg border border-border bg-card divide-y divide-border">
           {filteredBlocks.map((block) => (
             <LibraryBlockCard
               key={block.id}
@@ -240,7 +240,7 @@ function LibraryBlockCard({
 
   return (
     <>
-      <Card className="gap-3 px-4">
+      <div className="flex flex-col gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
             <span
@@ -276,7 +276,7 @@ function LibraryBlockCard({
               type="button"
               onClick={() => setAddOpen(true)}
               title="Add to resume"
-              className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary hover:bg-accent"
+              className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-foreground hover:bg-muted"
             >
               <FilePlus2 className="h-3.5 w-3.5" /> Add to resume
             </button>
@@ -386,7 +386,7 @@ function LibraryBlockCard({
           ) : (
             <BulletsEditor blockId={block.id} bullets={bullets} />
           ))}
-      </Card>
+      </div>
 
       <EditResumeBlockModal
         block={block}

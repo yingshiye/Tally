@@ -8,11 +8,18 @@ import {
   CalendarClock,
   FileCheck2,
   FilePlus2,
+  Ellipsis,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { Tables } from "@/types/supabase";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -158,7 +165,13 @@ export function ApplicationRow({
                   </p>
                 </>
               )}
-              <p className="mt-1 text-xs text-subtle-foreground lg:hidden">
+              {application.submitted_resume_version_id && (
+                <p className="mt-1 flex items-center gap-1 text-xs text-success-text">
+                  <FileCheck2 className="size-3" aria-hidden="true" />
+                  Resume attached
+                </p>
+              )}
+              <p className="mt-1 text-xs text-muted-foreground lg:hidden">
                 {application.applied_date
                   ? formatDate(application.applied_date)
                   : "—"}
@@ -247,69 +260,62 @@ export function ApplicationRow({
         </td>
 
         {/* Actions */}
-        <td className="px-2 py-3 sm:px-4">
-          <div className="flex flex-wrap items-center justify-end gap-0.5 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-            <Tooltip label="Edit application">
-              <button
-                type="button"
-                onClick={() => setEditOpen(true)}
-                aria-label={`Edit ${application.company} application`}
-                className="rounded-md p-1.5 text-muted-foreground transition-[color,background-color,transform] duration-150 active:scale-90 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
-            <Tooltip
-              label={
-                application.submitted_resume_version_id
-                  ? "Change attached resume"
-                  : "Attach submitted resume"
-              }
+        <td className="px-1 py-3 sm:px-4">
+          <div className="flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAddEventOpen(true)}
+              aria-label={`Add event for ${application.company}`}
+              className="hidden h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-muted active:scale-95 sm:flex"
             >
-              <button
-                type="button"
-                onClick={() => setResumeOpen(true)}
-                aria-label={
-                  application.submitted_resume_version_id
-                    ? `Change attached resume for ${application.company}`
-                    : `Attach submitted resume to ${application.company}`
-                }
-                className={`rounded-md p-1.5 transition-[color,background-color,transform] duration-150 active:scale-90 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  application.submitted_resume_version_id
-                    ? "text-success-text hover:text-success-text"
-                    : "text-muted-foreground hover:text-accent-foreground"
-                }`}
+              <CalendarPlus className="size-3.5" aria-hidden="true" />
+              Add event
+            </button>
+            <DropdownMenu>
+              <Tooltip label="Edit, attach resume, delete">
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`More actions for ${application.company}`}
+                    className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted sm:size-8"
+                  >
+                    <Ellipsis className="size-4" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+              </Tooltip>
+              <DropdownMenuContent
+                // Each item opens a dialog; returning focus to the trigger
+                // would steal it back from the dialog.
+                onCloseAutoFocus={(e) => e.preventDefault()}
               >
-                {application.submitted_resume_version_id ? (
-                  <FileCheck2 className="h-3.5 w-3.5" />
-                ) : (
-                  <FilePlus2 className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </Tooltip>
-            <Tooltip label="Add event">
-              <button
-                type="button"
-                onClick={() => setAddEventOpen(true)}
-                aria-label={`Add event for ${application.company}`}
-                className="rounded-md p-1.5 text-muted-foreground transition-[color,background-color,transform] duration-150 active:scale-90 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <CalendarPlus className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
-            <Tooltip label="Delete application permanently">
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteError(null);
-                  setDeleteOpen(true);
-                }}
-                aria-label={`Delete ${application.company} application permanently`}
-                className="rounded-md p-1.5 text-muted-foreground transition-[color,background-color,transform] duration-150 active:scale-90 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </Tooltip>
+                <DropdownMenuItem onSelect={() => setEditOpen(true)}>
+                  <Pencil aria-hidden="true" /> Edit application
+                </DropdownMenuItem>
+                <DropdownMenuItem className="sm:hidden" onSelect={() => setAddEventOpen(true)}>
+                  <CalendarPlus aria-hidden="true" /> Add event
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setResumeOpen(true)}>
+                  {application.submitted_resume_version_id ? (
+                    <>
+                      <FileCheck2 aria-hidden="true" /> Change attached resume
+                    </>
+                  ) : (
+                    <>
+                      <FilePlus2 aria-hidden="true" /> Attach submitted resume
+                    </>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  destructive
+                  onSelect={() => {
+                    setDeleteError(null);
+                    setDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" /> Delete application
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </td>
       </tr>

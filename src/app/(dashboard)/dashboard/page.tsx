@@ -1,8 +1,8 @@
+import { ShareProgressDialog } from "@/components/features/ShareProgressDialog";
+import { loadShareRecord } from "@/lib/progress/load-share";
 import { redirect } from "next/navigation";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { StatsBar } from "@/components/features/StatsBar";
 import { ApplicationsPanel } from "@/components/features/ApplicationsPanel";
-import { UpcomingPanel } from "@/components/features/UpcomingPanel";
 import { AddApplicationModal } from "@/components/features/AddApplicationModal";
 
 export default async function DashboardPage() {
@@ -23,6 +23,8 @@ export default async function DashboardPage() {
     .select("*")
     .order("event_date", { ascending: true });
 
+  const { share, sectionsSupported } = await loadShareRecord(supabase, user.id);
+
   const apps = applications ?? [];
   const allEvents = events ?? [];
   const now = new Date().getTime();
@@ -32,7 +34,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-4 sm:p-6 lg:p-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
             Applications
@@ -41,30 +43,25 @@ export default async function DashboardPage() {
             Track your internship pipeline
           </p>
         </div>
-        <AddApplicationModal
-          userId={user.id}
-          existing={apps.map(({ id, company, role, status }) => ({
-            id,
-            company,
-            role,
-            status,
-          }))}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <ShareProgressDialog userId={user.id} initialShare={share} sectionsSupported={sectionsSupported} />
+          <AddApplicationModal
+            userId={user.id}
+            existing={apps.map(({ id, company, role, status }) => ({
+              id,
+              company,
+              role,
+              status,
+            }))}
+          />
+        </div>
       </div>
-      <StatsBar applications={apps} />
       <ApplicationsPanel
         applications={apps}
         events={allEvents}
+        upcomingEvents={upcomingEvents}
         userId={user.id}
       />
-      {upcomingEvents.length > 0 && (
-        <UpcomingPanel
-          events={upcomingEvents}
-          allEvents={allEvents}
-          applications={apps}
-          userId={user.id}
-        />
-      )}
     </div>
   );
 }

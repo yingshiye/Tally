@@ -1,20 +1,40 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight } from "lucide-react";
-import { PrepProgressCard } from "@/components/features/PrepProgressCard";
-import { computeShareStats } from "@/lib/prep/share";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { SharedProgress } from "@/components/progress/SharedProgress";
+import { Button } from "@/components/ui/button";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import type { ProgressShare } from "@/lib/progress/share";
 import { brand } from "@/lib/brand";
 
 const TOKEN_PATTERN = /^[a-f0-9]{32}$/;
 
 export const metadata: Metadata = {
-  title: `NeetCode 150 progress · ${brand.productName}`,
+  title: `Shared progress · ${brand.productName}`,
   robots: { index: false, follow: false },
 };
 
-export default async function PublicPrepPage({
+async function loadShare(token: string): Promise<ProgressShare | null> {
+  const supabase = await getSupabaseServerClient();
+  const { data, error } = await supabase.rpc("get_public_progress_share", { p_token: token });
+  if (!error) return data as ProgressShare | null;
+
+  // PGRST202: this database does not have progress sharing yet, so existing
+  // links keep showing OA prep.
+  if (error.code !== "PGRST202") return null;
+  const { data: rows } = await supabase.rpc("get_public_prep_share", { p_token: token });
+  const row = rows?.[0];
+  if (!row) return null;
+  return {
+    display_name: row.display_name,
+    journey: null,
+    momentum: null,
+    prep: { completed_ids: row.completed_ids, solved_last_7d: row.solved_last_7d },
+  };
+}
+
+export default async function PublicProgressPage({
   params,
 }: {
   params: Promise<{ token: string }>;
@@ -22,47 +42,28 @@ export default async function PublicPrepPage({
   const { token } = await params;
   if (!TOKEN_PATTERN.test(token)) notFound();
 
-  const supabase = await getSupabaseServerClient();
-  const { data } = await supabase.rpc("get_public_prep_share", {
-    p_token: token,
-  });
-  const share = data?.[0];
-  if (!share) notFound();
-
-  const stats = computeShareStats(share.completed_ids);
+  const share = await loadShare(token);
+  if (!share || (!share.journey && !share.momentum && !share.prep)) notFound();
 
   return (
-    <main className="relative isolate flex min-h-screen flex-col items-center justify-center overflow-x-clip bg-background px-4 py-16 text-foreground antialiased">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-      >
-        <div className="absolute -left-32 top-8 size-[460px] rounded-full bg-blue-400/50 blur-3xl" />
-        <div className="absolute -right-24 top-1/3 size-[480px] rounded-full bg-violet-400/40 blur-3xl" />
-        <div className="absolute -bottom-32 left-1/3 size-[460px] rounded-full bg-teal-300/50 blur-3xl" />
+    <main className="min-h-screen bg-background px-4 py-6 text-foreground sm:py-10">
+      <div className="mx-auto flex max-w-4xl flex-col gap-8">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2.5 rounded-md">
+            <span className="flex size-7 items-center justify-center rounded-md bg-foreground text-background">
+              <BrandMark className="size-[18px]" />
+            </span>
+            <span className="font-semibold tracking-tight">{brand.productName}</span>
+          </Link>
+          <Button asChild size="lg">
+            <Link href="/signup">Track your own progress</Link>
+          </Button>
+        </header>
+        <SharedProgress share={share} />
+        <p className="text-center text-xs text-muted-foreground">
+          Shared by link. Counts only: no company names, roles or notes.
+        </p>
       </div>
-
-      <div className="w-full max-w-sm rounded-2xl border border-white/70 bg-card/60 p-2 shadow-[0_8px_32px_oklch(0.3_0.05_260/0.10)] backdrop-blur-xl dark:border-white/10">
-        <PrepProgressCard
-          displayName={share.display_name}
-          stats={stats}
-          solvedLast7d={share.solved_last_7d}
-        />
-      </div>
-
-      <Link
-        href="/signup"
-        className="group mt-8 inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.98]"
-      >
-        Track your own prep
-        <ArrowRight
-          className="size-4 transition-transform group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
-      </Link>
-      <p className="mt-3 text-xs text-muted-foreground">
-        Free internship tracker with a NeetCode 150 checklist.
-      </p>
     </main>
   );
 }

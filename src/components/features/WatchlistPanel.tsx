@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Trash2 } from "lucide-react";
+import { ExternalLink, Eye, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -28,9 +28,11 @@ export function WatchlistPanel({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm tabular-nums text-muted-foreground">
-          {items.length} {items.length === 1 ? "site" : "sites"}
+          {items.length === 0
+            ? "No pages yet"
+            : `${items.filter((i) => i.has_changes).length} of ${items.length} ${items.length === 1 ? "page has" : "pages have"} changed`}
         </p>
         <AddWatchlistModal userId={userId} />
       </div>
@@ -41,7 +43,7 @@ export function WatchlistPanel({
             <Eye className="size-5" aria-hidden="true" />
           </span>
           <p className="mt-1 text-sm font-medium text-foreground">
-            No sites watched yet
+            No pages watched yet
           </p>
           <p className="max-w-sm text-sm text-muted-foreground">
             Add a company careers page and you&apos;ll see a dot here when new
@@ -49,11 +51,11 @@ export function WatchlistPanel({
           </p>
         </Card>
       ) : (
-        <div className="flex flex-col gap-2">
+        <ul className="overflow-hidden rounded-lg border border-border bg-card divide-y divide-border">
           {items.map((item) => (
             <WatchlistRow key={item.id} item={item} />
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -116,60 +118,47 @@ function WatchlistRow({ item }: { item: WatchlistItem }) {
 
   return (
     <>
-      <Card className="flex-row items-center justify-between gap-4 px-4">
-        <div className="flex min-w-0 items-center gap-3">
+      <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-muted-foreground">
             {item.company.slice(0, 2).toUpperCase()}
           </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="truncate text-sm font-medium text-foreground">
-              {item.company}
-            </p>
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={item.url}
-              className="truncate text-xs text-muted-foreground hover:underline"
-            >
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-foreground">{item.company}</p>
+            <p className="truncate text-xs text-muted-foreground" title={item.url}>
               {hostnameOf(item.url)}
-            </a>
+            </p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="w-40 shrink-0">
           {item.has_changes ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-bg px-2.5 py-1 text-xs font-medium text-warning-text">
-              <span
-                className="size-1.5 rounded-full bg-warning"
-                aria-hidden="true"
-              />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-warning-bg px-2.5 py-1 text-xs font-medium text-warning-text">
+              <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
               New roles · {formatAgo(new Date(item.updated_at))}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span
-                className="size-1.5 rounded-full bg-border"
-                aria-hidden="true"
-              />
+              <span className="size-1.5 rounded-full bg-border" aria-hidden="true" />
               No changes
             </span>
           )}
+        </div>
 
-          <div className="flex flex-col items-end gap-1">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleMarkAsSeen}
-              disabled={markingAsSeen || !item.has_changes}
-            >
-              {markingAsSeen ? "Marking…" : "Mark as seen"}
-            </Button>
-            {seenError && (
-              <p className="text-xs text-danger-text">{seenError}</p>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button size="sm" variant={item.has_changes ? "default" : "outline"} asChild>
+            <a href={item.url} target="_blank" rel="noopener noreferrer">
+              Open page
+              <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+          <div className="flex sm:w-28 sm:justify-end">
+            {item.has_changes && (
+              <Button size="sm" variant="outline" onClick={handleMarkAsSeen} disabled={markingAsSeen}>
+                {markingAsSeen ? "Marking…" : "Mark as seen"}
+              </Button>
             )}
           </div>
-
           <Tooltip label="Remove from watchlist">
             <button
               type="button"
@@ -178,13 +167,14 @@ function WatchlistRow({ item }: { item: WatchlistItem }) {
                 setDeleteError(null);
                 setDeleteOpen(true);
               }}
-              className="rounded p-1 text-muted-foreground hover:bg-danger-bg hover:text-danger-text"
+              className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-danger-bg hover:text-danger-text"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="size-3.5" />
             </button>
           </Tooltip>
         </div>
-      </Card>
+        {seenError && <p className="w-full text-xs text-danger-text">{seenError}</p>}
+      </li>
 
       {/* Remove confirmation */}
       <Dialog

@@ -7,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function SignupPage() {
-  return (
-    <div className="w-full max-w-sm">
-      <SignupForm />
-    </div>
-  );
+  return <SignupForm />;
 }

@@ -1,4 +1,4 @@
-# Internship Tracker design language
+# Strideward design language
 
 ## Product character
 
@@ -29,9 +29,12 @@ Color is a secondary cue; the status text or an `aria-label` always carries the 
 
 ## Layout
 
-- Desktop sidebar is collapsible and persistent; mobile sidebar is an overlay.
+- Desktop sidebar is collapsible and persistent. On phones a bottom tab bar (Today, Applications, OA Prep, Resumes, More) replaces it; More opens the sidebar as an overlay, and Quick capture sits in the top bar.
+- Sidebar order: Quick capture button, Today, "Find roles" (Applications, Watchlist), "Get ready" (OA Prep, Resumes, Resume blocks). Collapsed, headings become dividers.
 - Page container: `mx-auto w-full max-w-[1440px] p-4 sm:p-6 lg:p-8`, h1 `text-xl sm:text-2xl font-semibold`.
-- Dashboard order: heading → stats funnel → applications per week → applications table → upcoming events.
+- Dashboard order: heading → stats funnel → upcoming events beside applications per week → applications table.
+- Stage counts in the funnel are the table's status filter; there is no second row of filter pills.
+- Table rows show one labelled action (Add event) and a More menu for the rest.
 
 ## Visual patterns
 
@@ -62,9 +65,17 @@ Color is a secondary cue; the status text or an `aria-label` always carries the 
 - Every icon-only button has a hover tooltip with a short description.
 - Every control has rest, hover, active, focus-visible, and disabled states.
 
+## Sign-in screens (`src/app/(auth)`)
+
+One centered column on a plain surface: large headline, Google first, then email and password, with a near-black primary button. The log in / sign up switch sits in the top corner. A pale staircase with a single success dot on the top step runs along the bottom (`AuthHorizon`); it is the only decoration and appears nowhere else. The button and links on these screens say "Log in".
+
 ## Marketing landing page (`src/app/page.tsx`)
 
-The one place frosted glass is allowed: a sticky floating pill header, glass cards and screenshot frames over soft fixed color blobs. Keep glass fills about 60% opaque so text contrast holds. Screenshots shown there use fictional data only.
+Plain surfaces and the app's own tokens: headline over a rising line, the application journey chart, three small progress visuals, and a sharing panel. No glass or color blobs. All numbers there are fictional and labelled "Example data".
+
+## Progress sharing (`/p/[token]`)
+
+The owner picks which sections a link shows (application journey, weekly momentum, OA prep) and whether their name appears. It shows counts only. The journey chart becomes labelled bars on phones.
 
 ## Data honesty
 

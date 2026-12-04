@@ -1,6 +1,6 @@
 // All user-facing product and module names live here so renaming is a one-file change.
 export const brand = {
-  productName: "Tally",
+  productName: "Strideward",
   modules: {
     today: "Today",
     inbox: "Inbox",

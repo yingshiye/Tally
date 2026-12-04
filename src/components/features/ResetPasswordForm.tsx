@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -71,76 +70,70 @@ export function ResetPasswordForm() {
 
   if (status === "invalid") {
     return (
-      <Card>
-        <CardContent className="pt-6">
-          <p className="text-sm text-muted-foreground">
-            This reset link is invalid or has expired.
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            If you opened it on a different device or browser than the one
-            you requested it from, try opening it there instead.
-          </p>
-          <p className="mt-4 text-sm text-muted-foreground">
-            <Link
-              href="/forgot-password"
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Request a new link
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-3 text-center text-sm text-muted-foreground">
+        <p>This reset link is invalid or has expired.</p>
+        <p>
+          If you opened it on a different device or browser than the one you
+          requested it from, try opening it there instead.
+        </p>
+        <p>
+          <Link
+            href="/forgot-password"
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Request a new link
+          </Link>
+        </p>
+      </div>
     );
   }
 
   if (status === "verifying") {
     return (
-      <Card>
-        <CardContent className="pt-6">
-          <p className="text-sm text-muted-foreground">Verifying link…</p>
-        </CardContent>
-      </Card>
+      <p className="text-center text-sm text-muted-foreground">
+        Verifying link…
+      </p>
     );
   }
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="password">New password</Label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-              minLength={6}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="confirmPassword">Confirm new password</Label>
-            <Input
-              id="confirmPassword"
-              type="password"
-              placeholder="••••••••"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-              minLength={6}
-            />
-          </div>
-          {error && (
-            <p className="text-sm text-destructive">{error}</p>
-          )}
-          <Button type="submit" disabled={loading} className="w-full">
-            {loading ? "Updating…" : "Update password"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="password">New password</Label>
+        <Input
+          id="password"
+          type="password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          autoComplete="new-password"
+          minLength={6}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="confirmPassword">Confirm new password</Label>
+        <Input
+          id="confirmPassword"
+          type="password"
+          placeholder="••••••••"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          required
+          autoComplete="new-password"
+          minLength={6}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger-text">{error}</p>
+      )}
+      <Button
+        type="submit"
+        disabled={loading}
+        className="mt-1.5 w-full bg-foreground text-background hover:bg-foreground/90"
+      >
+        {loading ? "Updating…" : "Update password"}
+      </Button>
+    </form>
   );
 }

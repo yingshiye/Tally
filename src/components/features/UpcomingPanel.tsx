@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dayDiff, formatUntil } from "@/lib/format/relative";
 import { EditApplicationModal } from "./EditApplicationModal";
 import type { Tables } from "@/types/supabase";
@@ -100,14 +99,15 @@ export function UpcomingPanel({
 
   return (
     <>
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium">Upcoming</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+      <section
+        aria-label="Upcoming"
+        className="rounded-lg border border-border bg-card px-4 py-3 sm:px-5"
+      >
+        <h2 className="text-sm font-medium text-foreground">Upcoming</h2>
+        <div className="mt-3 flex flex-col gap-2">
           <DayStrip events={events} />
           <div className="my-1 border-t border-border" />
-          {events.slice(0, 5).map((event) => {
+          {events.slice(0, 4).map((event) => {
             const isOfferRelated = /offer|deadline/i.test(event.title);
             const application = applicationsById.get(event.application_id);
             return (
@@ -149,8 +149,13 @@ export function UpcomingPanel({
               </button>
             );
           })}
-        </CardContent>
-      </Card>
+          {events.length === 0 && (
+            <p className="py-2 text-sm text-muted-foreground">
+              Nothing scheduled. Use &ldquo;Add event&rdquo; on an application.
+            </p>
+          )}
+        </div>
+      </section>
       {selectedApplication && (
         <EditApplicationModal
           application={selectedApplication}
