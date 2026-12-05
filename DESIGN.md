@@ -65,6 +65,10 @@ Color is a secondary cue; the status text or an `aria-label` always carries the 
 - Every icon-only button has a hover tooltip with a short description.
 - Every control has rest, hover, active, focus-visible, and disabled states.
 
+## Theme
+
+Every page, public or signed in, follows the theme saved by the sidebar toggle, or the system setting when nothing is saved (`src/lib/theme.ts`).
+
 ## Sign-in screens (`src/app/(auth)`)
 
 One centered column on a plain surface: large headline, Google first, then email and password, with a near-black primary button. The log in / sign up switch sits in the top corner. A pale staircase with a single success dot on the top step runs along the bottom (`AuthHorizon`); it is the only decoration and appears nowhere else. The button and links on these screens say "Log in".
