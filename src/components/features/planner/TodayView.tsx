@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { BlockMenu } from "./BlockMenu";
 import { DayList } from "./DayList";
 import { InboxDrawer, type ProjectOption } from "./InboxDrawer";
+import { ReferralFollowUps } from "./ReferralFollowUps";
 import { Timeline } from "./Timeline";
 import { AddEventDialog, PostponeDialog, SlotPicker, type PostponeChoice } from "./dialogs";
 import { dueLabel, fmtDateLong, fmtDuration, fmtTime, minutesBetween } from "./format";
@@ -248,6 +249,8 @@ export function TodayView({ data, projects }: { data: TodayResponse; projects: P
               </ul>
             )}
           </section>
+
+          <ReferralFollowUps items={data.referralFollowUps} />
 
           <section aria-labelledby="goals-h" className="border-t border-border pt-4">
             <div className="mb-2 flex items-center justify-between">

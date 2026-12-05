@@ -8,6 +8,7 @@ import { computeFreeSlots } from "./free-slots";
 import type { BlockDto, TaskCard, TodayResponse } from "./schemas";
 import { needsFirstStep } from "./top3";
 import { dayBounds, localDateOf, workWindow } from "./time";
+import type { NextActionKind } from "../referrals/types";
 
 type Tables = Database["public"]["Tables"];
 export type TaskRow = Tables["planner_tasks"]["Row"];
@@ -43,6 +44,8 @@ export type TodayInput = {
   goalLogs: { goal_key: string; count: number }[];
   applicationsCount: number;
   inboxCount: number;
+  /** Referral asks with a next step set (any date; filtered to this day here). */
+  referralAsks?: { askId: string; contactName: string; company: string; role: string; kind: NextActionKind; dueAt: string }[];
 };
 
 const hhmm = (t: string) => t.slice(0, 5); // Postgres "09:00:00" -> "09:00"
@@ -131,5 +134,10 @@ export function buildToday(input: TodayInput): TodayResponse {
     })),
     progress: { done: dayTasks.filter((t) => t.status === "done").length, total: dayTasks.length },
     inboxCount: input.inboxCount,
+    // Due by the end of this day; anything due before the day started is overdue.
+    referralFollowUps: (input.referralAsks ?? [])
+      .filter((a) => new Date(a.dueAt) < day.end)
+      .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.askId.localeCompare(b.askId))
+      .map((a) => ({ ...a, dueAt: iso(new Date(a.dueAt)), overdue: new Date(a.dueAt) < day.start })),
   };
 }

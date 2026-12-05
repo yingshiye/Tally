@@ -19,6 +19,26 @@ export type ApplicationStatus =
   | "offer"
   | "rejected";
 
+// ─── Referrals domain enums ─────────────────────────────────────────────────
+// Mirrors the check constraints in supabase/migrations/20261205090000_create_referrals.sql.
+
+export type ReferralRelationship = "alumni" | "coworker" | "friend" | "recruiter" | "hiring_manager" | "cold";
+export type ReferralStage =
+  | "planned"
+  | "request_sent"
+  | "connected"
+  | "asked"
+  | "replied"
+  | "referred"
+  | "declined"
+  | "no_reply"
+  | "closed";
+export type ReferralMethod = "portal" | "link" | "name_on_form";
+export type ReferralNextActionKind = "check_accept" | "follow_up" | "suggest_no_reply" | "thank_you";
+export type ReferralMessageKind = "connection_note" | "ask" | "follow_up" | "thank_you";
+export type ReferralChannel = "connection_note" | "message" | "inmail" | "email";
+export type ReferralMessageSource = "template" | "ai" | "manual";
+
 // ─── Resume Builder domain enums ────────────────────────────────────────────
 
 export type LayoutKind = "entry" | "education" | "skills";
@@ -84,6 +104,9 @@ export type Database = {
           job_url: string | null;
           notes: string | null;
           applied_date: string | null;
+          // Referrals: the saved job description and job ID of a target role.
+          job_description: string | null;
+          job_ref: string | null;
           // Step 3: the immutable resume version submitted with this
           // application. Writable only through set_application_resume_version
           // — a database trigger rejects any other write to this column.
@@ -101,6 +124,8 @@ export type Database = {
           job_url?: string | null;
           notes?: string | null;
           applied_date?: string | null;
+          job_description?: string | null;
+          job_ref?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -114,6 +139,8 @@ export type Database = {
           job_url?: string | null;
           notes?: string | null;
           applied_date?: string | null;
+          job_description?: string | null;
+          job_ref?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -702,6 +729,162 @@ export type Database = {
           top3_date?: string | null;
           updated_at?: string;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      referral_contacts: {
+        Row: {
+          id: string;
+          user_id: string;
+          full_name: string;
+          company: string | null;
+          title: string | null;
+          linkedin_url: string | null;
+          relationship: ReferralRelationship;
+          hook: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          full_name: string;
+          company?: string | null;
+          title?: string | null;
+          linkedin_url?: string | null;
+          relationship?: ReferralRelationship;
+          hook?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          full_name?: string;
+          company?: string | null;
+          title?: string | null;
+          linkedin_url?: string | null;
+          relationship?: ReferralRelationship;
+          hook?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      referral_asks: {
+        Row: {
+          id: string;
+          user_id: string;
+          contact_id: string;
+          application_id: string;
+          stage: ReferralStage;
+          referral_method: ReferralMethod | null;
+          follow_up_count: number;
+          next_action_at: string | null;
+          next_action_kind: ReferralNextActionKind | null;
+          last_contacted_at: string | null;
+          referred_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          contact_id: string;
+          application_id: string;
+          stage?: ReferralStage;
+          referral_method?: ReferralMethod | null;
+          follow_up_count?: number;
+          next_action_at?: string | null;
+          next_action_kind?: ReferralNextActionKind | null;
+          last_contacted_at?: string | null;
+          referred_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          contact_id?: string;
+          application_id?: string;
+          stage?: ReferralStage;
+          referral_method?: ReferralMethod | null;
+          follow_up_count?: number;
+          next_action_at?: string | null;
+          next_action_kind?: ReferralNextActionKind | null;
+          last_contacted_at?: string | null;
+          referred_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      referral_messages: {
+        Row: {
+          id: string;
+          user_id: string;
+          ask_id: string;
+          kind: ReferralMessageKind;
+          channel: ReferralChannel;
+          body: string;
+          source: ReferralMessageSource;
+          sent_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          ask_id: string;
+          kind: ReferralMessageKind;
+          channel: ReferralChannel;
+          body: string;
+          source?: ReferralMessageSource;
+          sent_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          ask_id?: string;
+          kind?: ReferralMessageKind;
+          channel?: ReferralChannel;
+          body?: string;
+          source?: ReferralMessageSource;
+          sent_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      referral_templates: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          kind: ReferralMessageKind;
+          body: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          kind: ReferralMessageKind;
+          body: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          kind?: ReferralMessageKind;
+          body?: string;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };

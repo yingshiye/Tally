@@ -5,6 +5,7 @@ export const brand = {
     today: "Today",
     inbox: "Inbox",
     applications: "Applications",
+    referrals: "Referrals",
     settings: "Settings",
   },
   goals: {

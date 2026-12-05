@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/supabase";
 import { dayBounds, localDateOf } from "../time";
 import { defaultGoals, type GoalDef } from "../goals";
-import { buildToday, type PrefsRow, type TaskRow } from "../today";
+import { buildToday, type PrefsRow, type TaskRow, type TodayInput } from "../today";
 import type { TodayResponse } from "../schemas";
 
 type Client = SupabaseClient<Database>;
@@ -40,7 +40,7 @@ export async function loadToday(supabase: Client, userId: string, now: Date, req
   const dayEnd = day.end.toISOString();
   const goalDefs = await getGoals(supabase, userId, prefs);
 
-  const [blocksR, eventsR, pinnedR, inboxR, goalsR, appsR, postponesR, backlogR] = await Promise.all([
+  const [blocksR, eventsR, pinnedR, inboxR, goalsR, appsR, postponesR, backlogR, referralAsks] = await Promise.all([
     supabase.from("planner_blocks").select("*").eq("user_id", userId).lt("start_at", dayEnd).gt("end_at", dayStart),
     supabase.from("planner_calendar_events").select("*").eq("user_id", userId).lt("start_at", dayEnd).gt("end_at", dayStart),
     supabase.from("planner_tasks").select("*").eq("user_id", userId).eq("top3_date", date),
@@ -52,6 +52,8 @@ export async function loadToday(supabase: Client, userId: string, now: Date, req
     supabase.from("planner_changes").select("entity_type,entity_id,action,before,after").eq("user_id", userId).eq("action", "postpone").limit(2000),
     supabase.from("planner_tasks").select("*").eq("user_id", userId).in("status", ["todo", "doing"]).is("parent_id", null)
       .order("due_at", { ascending: true, nullsFirst: false }).order("importance", { ascending: false }).order("id").limit(40),
+    // Referral follow-ups are extra: if they fail to load, Today still works without them.
+    loadReferralFollowUps(supabase, userId, dayEnd).catch(() => []),
   ]);
   for (const r of [blocksR, eventsR, pinnedR, inboxR, goalsR, appsR, postponesR, backlogR]) if (r.error) throw r.error;
 
@@ -75,6 +77,35 @@ export async function loadToday(supabase: Client, userId: string, now: Date, req
     goalLogs: goalsR.data ?? [],
     applicationsCount: appsR.count ?? 0,
     inboxCount: inboxR.count ?? 0,
+    referralAsks,
+  });
+}
+
+/** Referral asks with a next step due before `beforeIso`, with the person's name and the role. */
+async function loadReferralFollowUps(supabase: Client, userId: string, beforeIso: string): Promise<NonNullable<TodayInput["referralAsks"]>> {
+  const { data: asks, error } = await supabase
+    .from("referral_asks")
+    .select("id,contact_id,application_id,next_action_kind,next_action_at")
+    .eq("user_id", userId)
+    .not("next_action_at", "is", null)
+    .lt("next_action_at", beforeIso)
+    .order("next_action_at", { ascending: true })
+    .limit(50);
+  if (error) throw error;
+  if (!asks?.length) return [];
+  const [contacts, apps] = await Promise.all([
+    supabase.from("referral_contacts").select("id,full_name").eq("user_id", userId).in("id", [...new Set(asks.map((a) => a.contact_id))]),
+    supabase.from("applications").select("id,company,role").eq("user_id", userId).in("id", [...new Set(asks.map((a) => a.application_id))]),
+  ]);
+  if (contacts.error) throw contacts.error;
+  if (apps.error) throw apps.error;
+  const nameById = new Map((contacts.data ?? []).map((c) => [c.id, c.full_name]));
+  const appById = new Map((apps.data ?? []).map((a) => [a.id, a]));
+  return asks.flatMap((a) => {
+    const app = appById.get(a.application_id);
+    const name = nameById.get(a.contact_id);
+    if (!app || !name || !a.next_action_kind || !a.next_action_at) return [];
+    return [{ askId: a.id, contactName: name, company: app.company, role: app.role, kind: a.next_action_kind, dueAt: a.next_action_at }];
   });
 }
 

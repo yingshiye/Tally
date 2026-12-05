@@ -8,6 +8,7 @@ import {
   BookOpenCheck,
   Eye,
   FileText,
+  Handshake,
   Inbox,
   Layers,
   CalendarCheck,
@@ -36,6 +37,7 @@ const navigation = [
     heading: "Find roles",
     items: [
       { href: "/dashboard", label: brand.modules.applications, icon: LayoutDashboard },
+      { href: "/referrals", label: brand.modules.referrals, icon: Handshake },
       { href: "/watchlist", label: "Watchlist", icon: Eye },
     ],
   },

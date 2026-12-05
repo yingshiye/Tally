@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import type { DraftSuccess } from "@/lib/referrals/server/draft-handler";
+import { saveRoleJobDescription } from "@/lib/referrals/server/actions";
+import { errorText } from "./messages";
+
+const RESUME_KEY = "strideward.referrals.resumeId";
+const MAX_JD_CHARS = 20_000;
+
+/**
+ * "Draft with AI" for one ask: pick a resume, and the server drafts all four messages from the role's
+ * saved JD. If no JD is saved yet, paste it here first.
+ */
+export function AiDraftPanel({
+  askId,
+  applicationId,
+  roleName,
+  hasJd: initialHasJd,
+  resumes,
+  premium,
+  onDrafted,
+}: {
+  askId: string;
+  applicationId: string;
+  roleName: string;
+  hasJd: boolean;
+  resumes: { id: string; name: string }[];
+  premium: boolean;
+  onDrafted: (result: DraftSuccess) => void;
+}) {
+  const [hasJd, setHasJd] = useState(initialHasJd);
+  const [jd, setJd] = useState("");
+  // The dialog renders in a portal after mount, so localStorage is available here.
+  const [resumeId, setResumeId] = useState(() => {
+    const saved = typeof window !== "undefined" ? window.localStorage.getItem(RESUME_KEY) : null;
+    return resumes.find((r) => r.id === saved)?.id ?? resumes[0]?.id ?? "";
+  });
+  const [busy, setBusy] = useState<"jd" | "draft" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function saveJd() {
+    setError(null);
+    setBusy("jd");
+    const res = await saveRoleJobDescription({ applicationId, jobDescription: jd });
+    setBusy(null);
+    if (!res.ok) {
+      setError(errorText(res, "Couldn't save the job description. Try again."));
+      return;
+    }
+    setHasJd(true);
+  }
+
+  async function draft() {
+    if (!resumeId) return;
+    setError(null);
+    setBusy("draft");
+    window.localStorage.setItem(RESUME_KEY, resumeId);
+    try {
+      const res = await fetch("/api/referrals/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ askId, resumeId, premium }),
+      });
+      const body = (await res.json().catch(() => null)) as (DraftSuccess & { error?: string; message?: string }) | null;
+      if (!res.ok || !body?.drafts) {
+        if (body?.error === "no_jd") setHasJd(false);
+        setError(body?.message ?? "Couldn't draft. Try again, or start from a template.");
+        return;
+      }
+      onDrafted(body);
+    } catch {
+      setError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!hasJd) {
+    return (
+      <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3">
+        <label htmlFor="ref-jd" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          To draft with AI, paste the job description for {roleName}.
+        </label>
+        <Textarea
+          id="ref-jd"
+          value={jd}
+          onChange={(e) => setJd(e.target.value)}
+          rows={3}
+          maxLength={MAX_JD_CHARS}
+          placeholder="Paste the full job posting…"
+          className="max-h-32 overflow-y-auto text-sm"
+        />
+        {error && <p className="text-xs text-danger-text">{error}</p>}
+        <Button variant="outline" size="sm" className="self-start" disabled={!jd.trim() || busy !== null} onClick={saveJd}>
+          {busy === "jd" ? "Saving…" : "Save to this role"}
+        </Button>
+      </div>
+    );
+  }
+
+  if (resumes.length === 0) {
+    return (
+      <p className="flex items-center gap-1.5 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+        <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>
+          AI drafts use facts from one of your resumes.{" "}
+          <Link href="/resumes" className="font-medium text-foreground underline-offset-2 hover:underline">
+            Make a resume
+          </Link>{" "}
+          first.
+        </span>
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-dashed border-border p-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label htmlFor="ref-resume" className="flex shrink-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          Draft from the JD and
+        </label>
+        <Select value={resumeId} onValueChange={setResumeId}>
+          <SelectTrigger
+            id="ref-resume"
+            size="sm"
+            className="w-full min-w-0 sm:flex-1 *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="max-w-[min(28rem,calc(100vw-2rem))]">
+            {resumes.map((r) => (
+              <SelectItem key={r.id} value={r.id}>
+                {r.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button size="sm" variant="outline" className="shrink-0 gap-1.5" disabled={busy !== null || !resumeId} onClick={draft}>
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          {busy === "draft" ? "Drafting…" : "Draft with AI"}
+        </Button>
+      </div>
+      {error && <p className="px-1 text-xs text-danger-text">{error}</p>}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 // Zod schemas: the shape of GET /api/planner/today and every mutation input.
 // The server validates all input with these; the client is never trusted.
 import { z } from "zod";
+import { NEXT_ACTION_KINDS } from "../referrals/types";
 
 const isoDateTime = z.iso.datetime({ offset: true });
 const localDate = z.iso.date(); // YYYY-MM-DD
@@ -75,10 +76,22 @@ export const todayResponseSchema = z.object({
   })),
   progress: z.object({ done: z.number().int().min(0), total: z.number().int().min(0) }),
   inboxCount: z.number().int().min(0),
+  /** Referral asks with a next step due by the end of this day, oldest first. */
+  referralFollowUps: z.array(z.object({
+    askId: id,
+    contactName: z.string(),
+    company: z.string(),
+    role: z.string(),
+    kind: z.enum(NEXT_ACTION_KINDS),
+    dueAt: isoDateTime,
+    /** Due on an earlier day. */
+    overdue: z.boolean(),
+  })),
 });
 export type TodayResponse = z.infer<typeof todayResponseSchema>;
 export type TaskCard = z.infer<typeof taskCardSchema>;
 export type BlockDto = z.infer<typeof blockSchema>;
+export type ReferralFollowUp = TodayResponse["referralFollowUps"][number];
 
 export const todayQuerySchema = z.object({ date: localDate.optional() });
 
