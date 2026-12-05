@@ -1,9 +1,22 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+
+/** The scale of the page the sortable items sit on (the editor's zoom). */
+export const DragScaleContext = createContext(1);
+
+/**
+ * dnd-kit measures drag offsets in screen pixels, but the item is moved inside
+ * the scaled page, so the offset is converted back to page pixels.
+ */
+function useDragStyle(transform: ReturnType<typeof useSortable>["transform"]) {
+  const scale = useContext(DragScaleContext);
+  return CSS.Transform.toString(transform && { ...transform, x: transform.x / scale, y: transform.y / scale });
+}
 
 /**
  * One sortable row. Renders a drag handle plus its children. The handle is the
@@ -21,7 +34,7 @@ export function SortableItem({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: useDragStyle(transform),
     transition,
     opacity: isDragging ? 0.6 : 1,
   };
@@ -61,6 +74,7 @@ export function SortableChip({
   children: (handle: React.ReactNode) => React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const dragTransform = useDragStyle(transform);
   const handle = (
     <Tooltip label={handleLabel}>
       <button
@@ -77,7 +91,7 @@ export function SortableChip({
   return (
     <span
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}
+      style={{ transform: dragTransform, transition, opacity: isDragging ? 0.6 : 1 }}
       className={className}
     >
       {children(handle)}

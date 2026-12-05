@@ -35,6 +35,9 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
   retrying: "Retrying…",
 };
 
+// Phones have room for the toolbar on one line only with a shorter wording.
+const SHORT_STATUS_LABEL: Partial<Record<SaveStatus, string>> = { unsaved: "Unsaved" };
+
 function StatusPill({ status }: { status: SaveStatus }) {
   const Icon =
     status === "saving" || status === "retrying"
@@ -52,9 +55,14 @@ function StatusPill({ status }: { status: SaveStatus }) {
       : status === "offline" || status === "unsaved"
         ? "text-warning-text"
         : "text-muted-foreground";
+  const label = STATUS_LABEL[status];
+  const short = SHORT_STATUS_LABEL[status];
+  // A failure also shows a Retry button and an error banner, so on a phone the
+  // icon is enough; the text stays available to screen readers.
+  const labelVisibility = status === "failed" ? "max-sm:sr-only" : "max-[359px]:sr-only";
   return (
     <span
-      className={`flex items-center gap-1.5 text-xs ${color}`}
+      className={`flex items-center gap-1.5 whitespace-nowrap text-xs ${color}`}
       // Save outcomes are announced, not just shown, so a screen-reader user
       // learns that a change persisted without hunting for the pill.
       role="status"
@@ -63,7 +71,16 @@ function StatusPill({ status }: { status: SaveStatus }) {
       <Icon
         className={`h-3.5 w-3.5 ${status === "saving" || status === "retrying" ? "animate-spin" : ""}`}
       />
-      {STATUS_LABEL[status]}
+      <span className={labelVisibility}>
+        {short ? (
+          <>
+            <span className="sm:hidden">{short}</span>
+            <span className="max-sm:hidden">{label}</span>
+          </>
+        ) : (
+          label
+        )}
+      </span>
     </span>
   );
 }
@@ -154,19 +171,21 @@ export function EditorTopBar({ userId }: { userId: string }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1 max-sm:w-full sm:gap-2">
           <StatusPill status={saveStatus} />
           {saveStatus === "failed" && !conflict && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={retryLast}
-              className="h-7 gap-1 text-xs"
-            >
-              <RefreshCw className="h-3 w-3" /> Retry
-            </Button>
+            <Tooltip label="Retry saving">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={retryLast}
+                className="h-7 gap-1 text-xs max-sm:px-2"
+              >
+                <RefreshCw className="h-3 w-3" /> <span className="max-sm:sr-only">Retry</span>
+              </Button>
+            </Tooltip>
           )}
-          <div className="mx-1 h-5 w-px bg-muted" />
+          <div className="h-5 w-px shrink-0 bg-muted sm:mx-1" />
           <Tooltip label="Undo">
             <span className="inline-flex">
               <Button
@@ -195,7 +214,7 @@ export function EditorTopBar({ userId }: { userId: string }) {
               </Button>
             </span>
           </Tooltip>
-          <div className="mx-1 h-5 w-px bg-muted" />
+          <div className="h-5 w-px shrink-0 bg-muted sm:mx-1" />
           <Tooltip
             label={
               checkpointBlocked
@@ -236,7 +255,7 @@ export function EditorTopBar({ userId }: { userId: string }) {
           <Button
             size="sm"
             onClick={() => setExportOpen(true)}
-            className="h-8 gap-1.5 text-xs"
+            className="h-8 gap-1.5 text-xs max-sm:ml-auto"
           >
             <Printer className="h-3.5 w-3.5" /> Export PDF
           </Button>
