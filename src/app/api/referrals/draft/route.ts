@@ -2,6 +2,7 @@ import { generateJson } from "@/lib/ai/gemini";
 import { DRAFT_RESPONSE_SCHEMA } from "@/lib/referrals/ai";
 import { resumeFacts } from "@/lib/referrals/facts";
 import { handleDraft } from "@/lib/referrals/server/draft-handler";
+import { loadStyleExamples } from "@/lib/referrals/server/style-examples";
 import { loadResumeDraft } from "@/lib/resume/draft";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
       const draft = await loadResumeDraft(supabase, resumeId);
       return draft ? resumeFacts(draft) : null;
     },
+    loadStyleExamples: (userId) => loadStyleExamples(supabase, userId),
     generate: (prompt) => generateJson({ apiKey: process.env.GEMINI_API_KEY ?? "", prompt, schema: DRAFT_RESPONSE_SCHEMA }),
     saveDrafts: async (userId, askId, drafts) => {
       const rows = (

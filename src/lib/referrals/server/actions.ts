@@ -8,6 +8,9 @@ import type { ActionResult } from "@/lib/planner/schemas";
 import { localDateOf } from "@/lib/planner/time";
 import type { Tables } from "@/types/supabase";
 import * as S from "../schemas";
+import type { StyleExample } from "../style";
+import { loadStyleExamples } from "./style-examples";
+import { z } from "zod";
 import { goalKeyFor, messageKindFor, siblingsToClose, transition, type AskEvent } from "../stages";
 import type { AskState } from "../types";
 
@@ -280,5 +283,17 @@ export async function saveRoleJobDescription(raw: unknown) {
     if (!data?.length) return fail("not_found");
     refresh();
     return ok({ saved: true });
+  });
+}
+
+/** The redacted copies of your sent messages that "Match my writing style" would send to the model. */
+export async function getStyleExamples(raw: unknown = {}) {
+  return withAction(z.object({}), raw, async (ctx) => {
+    try {
+      const examples: StyleExample[] = await loadStyleExamples(ctx.supabase, ctx.userId);
+      return ok({ examples });
+    } catch (e) {
+      return dbFail("referrals: style examples", e as never);
+    }
   });
 }
