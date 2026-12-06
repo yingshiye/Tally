@@ -13,7 +13,7 @@ import type { DraftWarning } from "@/lib/referrals/ai";
 import type { DraftSuccess } from "@/lib/referrals/server/draft-handler";
 import type { AiDrafts, ReferralRow } from "@/lib/referrals/server/queries";
 import { transition } from "@/lib/referrals/stages";
-import { BUILT_IN_TEMPLATES, firstNameOf, renderTemplate } from "@/lib/referrals/templates";
+import { asSentence, BUILT_IN_TEMPLATES, firstNameOf, renderTemplate } from "@/lib/referrals/templates";
 import { RELATIONSHIP_LABEL, type Channel, type MessageKind } from "@/lib/referrals/types";
 import { cn } from "@/lib/utils";
 import { initials, sendEventFor } from "./actions-for";
@@ -95,7 +95,7 @@ export function ComposerDialog({
       role: row.role.role,
       job_id: row.role.job_ref,
       job_url: row.role.job_url,
-      hook: row.contact.hook,
+      hook: asSentence(row.contact.hook),
     }),
     [row],
   );

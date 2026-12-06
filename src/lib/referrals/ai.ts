@@ -2,7 +2,7 @@
 // what comes back. Pure. The model may only use facts from the JD, the person, and your resume; the
 // validator flags numbers and names in the output that appear in none of those inputs.
 import { z } from "zod";
-import { countChars, countWords, CONNECTION_NOTE_FREE, CONNECTION_NOTE_PREMIUM, MAX_ASK_WORDS } from "./checks";
+import { countChars, CONNECTION_NOTE_FREE, CONNECTION_NOTE_PREMIUM, MESSAGE_LIMIT } from "./checks";
 import { RELATIONSHIP_LABEL, type Relationship } from "./types";
 
 export const MAX_JD_CHARS_FOR_DRAFT = 12_000;
@@ -50,7 +50,8 @@ export function buildDraftPrompt(input: DraftInput): string {
     `- Start every message with "Hi ${firstName}," and write like a student messaging a busy engineer: friendly, plain, contractions are fine.`,
     '- Never use stock phrases like "I am writing to express my interest", "I believe I would be a strong fit", or "I hope this message finds you well".',
     `- connection_note: at most ${noteLimit} characters including spaces; mention the shared background if there is one; ends by asking to connect.`,
-    `- ask: at most ${MAX_ASK_WORDS} words; names the company and the exact role${input.role.jobRef ? " and the job ID" : ", plus the job ID if the description states one"}; one reason you fit; one clear question asking if they'd be open to referring you; offers to send a resume.`,
+    `- ask, follow_up, thank_you: each at most ${MESSAGE_LIMIT} characters including spaces. Count carefully; shorter is better.`,
+    `- ask: names the company and the exact role${input.role.jobRef ? " and the job ID" : ", plus the job ID if the description states one"}; one reason you fit; one clear question asking if they'd be open to referring you; offers to send a resume.`,
     "- follow_up: 2 or 3 sentences, polite, no guilt; offers an easy out or asks for advice instead.",
     "- thank_you: 2 sentences thanking them for the referral.",
     `- Plain text, first person, no hashtags, no emojis, no subject lines, no placeholders like [Name].${input.me.name ? ` Sign the ask and follow_up with "${input.me.name.split(/\s+/)[0]}".` : ""}`,
@@ -151,9 +152,9 @@ export function validateDrafts(raw: unknown, input: DraftInput): ValidatedDrafts
   if (noteLen > noteLimit) {
     warnings.push({ field: "connection_note", kind: "too_long", detail: `${noteLen} of ${noteLimit} characters` });
   }
-  const askWords = countWords(drafts.ask);
-  if (askWords > MAX_ASK_WORDS) {
-    warnings.push({ field: "ask", kind: "too_long", detail: `${askWords} words` });
+  for (const field of ["ask", "follow_up", "thank_you"] as const) {
+    const len = countChars(drafts[field]);
+    if (len > MESSAGE_LIMIT) warnings.push({ field, kind: "too_long", detail: `${len} of ${MESSAGE_LIMIT} characters` });
   }
 
   const corpus = [

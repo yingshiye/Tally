@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUILT_IN_TEMPLATES, firstNameOf, renderTemplate, templatesForKind } from "./templates";
+import { asSentence, BUILT_IN_TEMPLATES, firstNameOf, renderTemplate, templatesForKind } from "./templates";
 
 test("fills known variables", () => {
   const r = renderTemplate("Hi {{first_name}}, the {{ role }} role at {{company}}?", {
@@ -34,4 +34,29 @@ test("built-in templates cover every message kind and only use known variables",
 
 test("firstNameOf", () => {
   assert.equal(firstNameOf("  Maya Chen "), "Maya");
+});
+
+test("built-in messages fit in 300 characters with typical names filled in", () => {
+  const vars = {
+    first_name: "Alexandra",
+    company: "Northwind Analytics",
+    role: "Software Engineering Intern, Summer 2027",
+    job_id: "R-2024-118734",
+    job_url: "https://example.com/jobs/118734",
+    school: "State University",
+    hook: "We were both TAs for Data Structures at State University.",
+    my_name: "Jordan",
+  };
+  for (const t of BUILT_IN_TEMPLATES) {
+    const limit = t.kind === "connection_note" ? 200 : 300;
+    const len = [...renderTemplate(t.body, vars).text].length;
+    assert.ok(len <= limit, `${t.id}: ${len} > ${limit}`);
+  }
+});
+
+test("asSentence ends a hook with a period unless it already ends a sentence", () => {
+  assert.equal(asSentence("Both in the State U product club"), "Both in the State U product club.");
+  assert.equal(asSentence("We met at the career fair!"), "We met at the career fair!");
+  assert.equal(asSentence("  "), null);
+  assert.equal(asSentence(null), null);
 });

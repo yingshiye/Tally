@@ -14,7 +14,7 @@ export const BUILT_IN_TEMPLATES: readonly BuiltInTemplate[] = [
     id: "builtin-connect",
     name: "Connect",
     kind: "connection_note",
-    body: "Hi {{first_name}}, I'm a {{school}} student applying to {{company}}'s {{role}} role. {{hook}} Would love to connect!",
+    body: "Hi {{first_name}}, {{school}} student applying to {{company}}'s {{role}} role. {{hook}} Would love to connect!",
   },
   {
     id: "builtin-ask",
@@ -22,15 +22,15 @@ export const BUILT_IN_TEMPLATES: readonly BuiltInTemplate[] = [
     kind: "ask",
     body:
       "Hi {{first_name}}, thanks for connecting! I'm applying to {{company}}'s {{role}} role ({{job_id}}). {{hook}} " +
-      "Would you be open to referring me? I can send my resume and a short summary to make it easy. Thanks either way!\n{{my_name}}",
+      "Would you be open to referring me? Happy to send my resume.\n{{my_name}}",
   },
   {
     id: "builtin-follow-up",
     name: "Follow-up",
     kind: "follow_up",
     body:
-      "Hi {{first_name}}, following up on my note about the {{role}} role ({{job_id}}). No pressure at all. " +
-      "If a referral isn't possible, would you have any advice on the team?",
+      "Hi {{first_name}}, following up on the {{role}} role ({{job_id}}). No pressure at all. " +
+      "If a referral isn't possible, any advice on the team?",
   },
   {
     id: "builtin-thank-you",
@@ -38,7 +38,7 @@ export const BUILT_IN_TEMPLATES: readonly BuiltInTemplate[] = [
     kind: "thank_you",
     body:
       "Hi {{first_name}}, thank you so much for referring me for the {{role}} role at {{company}}! " +
-      "I really appreciate it and I'll keep you posted on how it goes.",
+      "I'll keep you posted.",
   },
 ];
 
@@ -62,6 +62,13 @@ export function renderTemplate(body: string, vars: TemplateVars): Rendered {
     return trimmed;
   });
   return { text: text.replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n").trim(), missing };
+}
+
+/** "We both went to State U" → "We both went to State U." so it reads as its own sentence in a template. */
+export function asSentence(text: string | null | undefined): string | null {
+  const t = (text ?? "").trim();
+  if (!t) return null;
+  return /[.!?)"'’]$/.test(t) ? t : `${t}.`;
 }
 
 /** The first name from a full name, for {{first_name}}. */

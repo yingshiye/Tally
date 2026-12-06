@@ -58,13 +58,16 @@ test("flags made-up numbers and names", () => {
   assert.match(w!.detail, /40%/);
 });
 
-test("flags a connection note over the limit and an ask over 100 words", () => {
-  const v = validateDrafts({ ...good, connection_note: "a ".repeat(150), ask: "word ".repeat(120) + "?" }, input);
+test("flags a connection note over its limit and any message over 300 characters", () => {
+  const v = validateDrafts(
+    { ...good, connection_note: "a ".repeat(150), ask: "word ".repeat(61) + "?", thank_you: "t".repeat(301) },
+    input,
+  );
   assert.ok(v.ok);
   if (!v.ok) return;
   assert.deepEqual(
     v.warnings.filter((w) => w.kind === "too_long").map((w) => w.field),
-    ["connection_note", "ask"],
+    ["connection_note", "ask", "thank_you"],
   );
 });
 

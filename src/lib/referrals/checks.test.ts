@@ -5,8 +5,16 @@ import { checkMessage, countChars, limitFor } from "./checks";
 test("channel limits, with Premium connection notes", () => {
   assert.equal(limitFor("connection_note"), 200);
   assert.equal(limitFor("connection_note", { premium: true }), 300);
-  assert.equal(limitFor("message"), 600);
-  assert.equal(limitFor("inmail"), 1900);
+  assert.equal(limitFor("message"), 300);
+  assert.equal(limitFor("inmail"), 300);
+  assert.equal(limitFor("email"), 2000);
+});
+
+test("a message over 300 characters doesn't fit, at exactly 300 it does", () => {
+  assert.equal(checkMessage("a".repeat(300), "message").over, false);
+  const c = checkMessage("a".repeat(301), "inmail");
+  assert.equal(c.over, true);
+  assert.equal(c.items.find((i) => i.id === "fits")?.label, "Over 300 characters");
 });
 
 test("counts characters by code point", () => {
@@ -26,7 +34,7 @@ test("a good ask passes every check", () => {
 test("flags a note that is too long, has no ask and doesn't name the role", () => {
   const c = checkMessage("x ".repeat(120), "connection_note", { role: "SWE Intern" });
   const byId = Object.fromEntries(c.items.map((i) => [i.id, i.ok]));
-  assert.deepEqual(byId, { names_role: false, short: false, one_ask: false, fits: false });
+  assert.deepEqual(byId, { names_role: false, one_ask: false, fits: false });
   assert.equal(c.over, true);
   assert.equal(c.limit, 200);
 });
