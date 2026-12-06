@@ -38,6 +38,7 @@ export type ReferralNextActionKind = "check_accept" | "follow_up" | "suggest_no_
 export type ReferralMessageKind = "connection_note" | "ask" | "follow_up" | "thank_you";
 export type ReferralChannel = "connection_note" | "message" | "inmail" | "email";
 export type ReferralMessageSource = "template" | "ai" | "manual";
+export type AiCallOutcome = "ok" | "rate_limited" | "overloaded" | "timeout" | "network" | "bad_output" | "http_error";
 
 // ─── Resume Builder domain enums ────────────────────────────────────────────
 
@@ -93,6 +94,60 @@ export type StyleSettings = {
 export type Database = {
   public: {
     Tables: {
+      ai_calls: {
+        Row: {
+          id: string;
+          user_id: string;
+          feature: string;
+          model: string;
+          outcome: AiCallOutcome;
+          http_status: number | null;
+          latency_ms: number;
+          prompt_tokens: number | null;
+          output_tokens: number | null;
+          thinking_tokens: number | null;
+          total_tokens: number | null;
+          prompt_chars: number;
+          finish_reason: string | null;
+          request_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          feature: string;
+          model: string;
+          outcome: AiCallOutcome;
+          http_status?: number | null;
+          latency_ms: number;
+          prompt_tokens?: number | null;
+          output_tokens?: number | null;
+          thinking_tokens?: number | null;
+          total_tokens?: number | null;
+          prompt_chars: number;
+          finish_reason?: string | null;
+          request_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          feature?: string;
+          model?: string;
+          outcome?: AiCallOutcome;
+          http_status?: number | null;
+          latency_ms?: number;
+          prompt_tokens?: number | null;
+          output_tokens?: number | null;
+          thinking_tokens?: number | null;
+          total_tokens?: number | null;
+          prompt_chars?: number;
+          finish_reason?: string | null;
+          request_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       applications: {
         Row: {
           id: string;

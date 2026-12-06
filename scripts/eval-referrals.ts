@@ -11,10 +11,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { GEMINI_MODEL, GeminiError, generateJson } from "../src/lib/ai/gemini";
+import { GEMINI_MODEL, GeminiError, generateJsonTraced } from "../src/lib/ai/gemini";
+import type { AiTrace } from "../src/lib/ai/trace";
 import { buildDraftPrompt, DRAFT_RESPONSE_SCHEMA, validateDrafts } from "../src/lib/referrals/ai";
 import { gradeDrafts, voiceGap } from "../src/lib/referrals/eval/graders";
-import { baselineVsVoice, compareModes, formatDeltas, formatSummary, modesIn, summarizeMode, type EvalRecord } from "../src/lib/referrals/eval/summary";
+import { baselineVsVoice, compareModes, exampleCost, formatDeltas, formatSummary, modesIn, summarizeMode, type EvalRecord } from "../src/lib/referrals/eval/summary";
 import { CASES, VOICES } from "../evals/referrals/cases";
 
 const RESULTS_DIR = path.join(__dirname, "..", "evals", "referrals", "results");
@@ -51,14 +52,15 @@ function apiKey(): string {
   return key;
 }
 
-async function generateWithRetry(key: string, prompt: string): Promise<unknown> {
+async function generateWithRetry(key: string, prompt: string): Promise<{ data: unknown; trace: AiTrace; attempts: number }> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await generateJson({ apiKey: key, prompt, schema: DRAFT_RESPONSE_SCHEMA });
+      const r = await generateJsonTraced({ apiKey: key, prompt, schema: DRAFT_RESPONSE_SCHEMA, feature: "eval_referral_draft" });
+      return { ...r, attempts: attempt + 1 };
     } catch (e) {
       // Rate limited or briefly unavailable: wait and try again, twice at most.
       const retryable = e instanceof GeminiError && (e.status === 429 || e.status === 503);
-      if (!retryable || attempt >= 2) throw e;
+      if (!retryable || attempt >= 2) throw Object.assign(e as Error, { attempts: attempt + 1 });
       console.error(`  ${e.status}, waiting 30s before retrying…`);
       await sleep(30_000);
     }
@@ -100,14 +102,16 @@ async function run(argv: string[]) {
         let rec: EvalRecord;
         try {
           const input = { ...c.input, examples: m.examples };
-          const raw = await generateWithRetry(key, buildDraftPrompt(input));
+          const { data: raw, trace, attempts } = await generateWithRetry(key, buildDraftPrompt(input));
           const latencyMs = Date.now() - started;
           const checked = validateDrafts(raw, input);
           rec = checked.ok
-            ? { caseId: c.id, mode: m.id, run: r, ok: true, latencyMs, drafts: checked.drafts, grade: gradeDrafts(c.input, checked.drafts, m.examples), ...(m.id === "baseline" ? { gapVs: Object.fromEntries(VOICES.map((v) => [v.id, voiceGap(Object.values(checked.drafts), v.examples)])) } : {}) }
-            : { caseId: c.id, mode: m.id, run: r, ok: false, latencyMs, error: checked.error };
+            ? { caseId: c.id, mode: m.id, run: r, ok: true, latencyMs, trace, attempts, drafts: checked.drafts, grade: gradeDrafts(c.input, checked.drafts, m.examples), ...(m.id === "baseline" ? { gapVs: Object.fromEntries(VOICES.map((v) => [v.id, voiceGap(Object.values(checked.drafts), v.examples)])) } : {}) }
+            : { caseId: c.id, mode: m.id, run: r, ok: false, latencyMs, trace, attempts, error: checked.error };
         } catch (e) {
-          rec = { caseId: c.id, mode: m.id, run: r, ok: false, latencyMs: Date.now() - started, error: e instanceof GeminiError ? `Gemini ${e.status}` : "request failed" };
+          const trace = e instanceof GeminiError ? (e.trace ?? undefined) : undefined;
+          const attempts = (e as { attempts?: number }).attempts;
+          rec = { caseId: c.id, mode: m.id, run: r, ok: false, latencyMs: Date.now() - started, trace, attempts, error: trace ? trace.outcome : e instanceof GeminiError ? `Gemini ${e.status}` : "request failed" };
         }
         records.push(rec);
         console.log(`[${n}/${calls}] ${c.id} / ${m.id} / run ${r}: ${rec.ok ? (rec.grade!.hardPass ? "pass" : "HARD FAIL") : `error (${rec.error})`}`);
@@ -121,6 +125,10 @@ async function run(argv: string[]) {
   console.log(`\nSaved ${path.relative(process.cwd(), file)}\n`);
   for (const mode of modesIn(records)) console.log(formatSummary(summarizeMode(mode, records)) + "\n");
   if (modes.some((m) => m.id === "baseline")) {
+    for (const v of VOICES.filter((v) => modes.some((m) => m.id === v.id))) {
+      const cost = exampleCost(records, v.id);
+      if (cost) console.log(`Prompt tokens the "${v.id}" examples add per case: ${cost.tokens >= 0 ? "+" : ""}${cost.tokens.toFixed(0)} (over ${cost.cases} cases)`);
+    }
     for (const v of VOICES.filter((v) => modes.some((m) => m.id === v.id))) {
       const g = baselineVsVoice(records, v.id);
       const row = (label: string, x: { baseline: { mean: number }; styled: { mean: number } }) => `${label} ${x.baseline.mean.toFixed(2)} -> ${x.styled.mean.toFixed(2)}`;

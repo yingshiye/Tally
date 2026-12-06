@@ -85,3 +85,52 @@ test("with no examples there is no voice gap, so those metrics stay empty", () =
   assert.equal(s.metrics.sentenceGap.n, 0);
   assert.equal(s.metrics.hardPass.n, 1);
 });
+
+const tr = (over: Partial<import("../../ai/trace").AiTrace> = {}): import("../../ai/trace").AiTrace => ({
+  feature: "eval", model: "m", outcome: "ok", httpStatus: 200, latencyMs: 1000, promptTokens: 1000, outputTokens: 100, thinkingTokens: null,
+  totalTokens: 1100, promptChars: 4000, finishReason: "STOP", requestId: null, ...over,
+});
+
+test("percentile interpolates and copes with no values", async () => {
+  const { percentile } = await import("./summary");
+  assert.equal(percentile([10, 20, 30, 40, 50], 50), 30);
+  assert.equal(percentile([10, 20], 50), 15);
+  assert.ok(Math.abs(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 100], 95) - 59.05) < 1e-9);
+  assert.equal(percentile([7], 95), 7);
+  assert.ok(Number.isNaN(percentile([], 50)));
+});
+
+test("outcomes, retries, ok-only latency percentiles and token metrics are summarized; timeouts don't inflate latency", () => {
+  const records: EvalRecord[] = [
+    rec("m", 1, grade(), { trace: tr({ latencyMs: 1000 }) }),
+    rec("m", 2, grade(), { trace: tr({ latencyMs: 2000, promptTokens: 1200 }), attempts: 2 }),
+    rec("m", 3, grade(), { trace: tr({ latencyMs: 3000, thinkingTokens: 40 }) }),
+    rec("m", 4, null, { trace: tr({ outcome: "timeout", httpStatus: null, latencyMs: 30000, promptTokens: null, outputTokens: null }) }),
+  ];
+  const s = summarizeMode("m", records);
+  assert.deepEqual(s.outcomes, { ok: 3, timeout: 1 });
+  assert.equal(s.retried, 1);
+  assert.deepEqual(s.latency, { p50: 2000, p95: 2900, max: 3000 });
+  assert.equal(s.metrics.promptTokens.mean, 1066.6666666666667);
+  assert.equal(s.metrics.promptTokens.n, 3);
+  assert.equal(s.metrics.thinkingTokens.n, 1);
+  assert.match(formatSummary(s), /calls: ok 3, timeout 1; 1 retried/);
+  assert.match(formatSummary(s), /latency of ok calls: p50 2000 ms, p95 2900 ms, max 3000 ms/);
+});
+
+test("runs saved before tracing still summarize, with empty token metrics", () => {
+  const s = summarizeMode("m", [rec("m", 1, grade())]);
+  assert.deepEqual(s.outcomes, {});
+  assert.equal(s.metrics.promptTokens.n, 0);
+  assert.equal(s.metrics.latencyMs.n, 1);
+  assert.ok(Number.isNaN(s.latency.p50));
+  assert.doesNotMatch(formatSummary(s), /latency of ok calls/);
+});
+
+test("exampleCost is the extra prompt tokens a voice adds over the baseline, per case", async () => {
+  const { exampleCost } = await import("./summary");
+  const at = (mode: string, caseId: string, promptTokens: number) => rec(mode, 1, grade(), { caseId, trace: tr({ promptTokens }) });
+  const records = [at("baseline", "a", 1000), at("baseline", "a", 1020), at("dry", "a", 1300), at("baseline", "b", 2000), at("dry", "b", 2250), at("dry", "c", 900)];
+  assert.deepEqual(exampleCost(records, "dry"), { tokens: 270, cases: 2 }); // (1300-1010 + 2250-2000) / 2; case c has no baseline
+  assert.equal(exampleCost(records, "warm"), null);
+});

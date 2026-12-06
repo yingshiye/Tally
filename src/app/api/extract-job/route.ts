@@ -1,5 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { generateJson, GeminiError } from "@/lib/ai/gemini";
+import { after, NextRequest, NextResponse } from "next/server";
+import { GeminiError } from "@/lib/ai/gemini";
+import { recordAiCall } from "@/lib/ai/server/ai-calls";
+import { tracedGenerator } from "@/lib/ai/traced-generate";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const MAX_JD_CHARS = 20_000;
@@ -63,11 +65,16 @@ export async function POST(request: NextRequest) {
 
   let extracted: ExtractedJob;
   try {
-    extracted = (await generateJson({
+    const generate = tracedGenerator({
       apiKey,
-      prompt: `Extract structured fields from this job posting. Leave a field as an empty string if the posting doesn't state it — never guess.\n\n${trimmedJd}`,
+      feature: "extract_job",
       schema: EXTRACTED_JOB_SCHEMA,
-    })) as ExtractedJob;
+      requestId: crypto.randomUUID(),
+      sink: (trace) => after(() => recordAiCall(supabase, userData.user.id, trace)),
+    });
+    extracted = (await generate(
+      `Extract structured fields from this job posting. Leave a field as an empty string if the posting doesn't state it — never guess.\n\n${trimmedJd}`,
+    )) as ExtractedJob;
   } catch (err) {
     if (err instanceof GeminiError && err.detail) console.error("extract-job:", err.status, err.detail.slice(0, 500));
     return NextResponse.json({ error: err instanceof Error ? err.message : "Extraction request failed" }, { status: 502 });
