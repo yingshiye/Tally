@@ -240,3 +240,49 @@ test("editor: the export dialog runs preflight and blocks an unexportable resume
   // no id of any kind.
   await expect(exportDialog.getByText(/^Resume_\d{4}-\d{2}-\d{2}\.pdf$/)).toBeVisible();
 });
+
+/**
+ * Regression for the clipped editing page: it must fit its column by default,
+ * keep a zoom the user picks, and drag rows in step with the pointer while
+ * scaled.
+ */
+test("editor: the editing page fits the width, zooms, and drags under zoom", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const name = `E2E Fit ${Date.now()}`;
+  await createResumeAndOpen(page, name);
+
+  for (const title of ["Experience", "Projects"]) {
+    await page.getByRole("tabpanel", { name: "Library" }).getByRole("button", { name: "Add section" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add section" });
+    await dialog.getByLabel("Section title").fill(title);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(sectionTitleInput(page)).toHaveCount(2);
+
+  const host = page.getByTestId("resume-edit-scroller");
+  const overflow = () => host.evaluate((el) => el.scrollWidth - el.clientWidth);
+  for (const width of [1280, 390, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(overflow).toBeLessThanOrEqual(0);
+  }
+
+  // A picked zoom stays until Fit is pressed.
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(overflow).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await expect.poll(overflow).toBeLessThanOrEqual(0);
+
+  // On a scaled page the dragged section must travel as far as the pointer.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const handle = page.getByRole("button", { name: /^(Drag|Reorder).*section/i }).first();
+  await handle.hover();
+  const before = (await handle.boundingBox())!;
+  const x = before.x + before.width / 2;
+  const y = before.y + before.height / 2;
+  await page.mouse.down();
+  await page.mouse.move(x, y + 100, { steps: 10 });
+  await expect.poll(async () => Math.abs((await handle.boundingBox())!.y - before.y - 100)).toBeLessThan(5);
+  await page.mouse.up();
+});

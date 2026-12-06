@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { ApplicationsPanel } from "@/components/features/ApplicationsPanel";
 import { AddApplicationModal } from "@/components/features/AddApplicationModal";
+import { loadApplicationAsks } from "@/lib/referrals/server/application-asks";
 
 export default async function DashboardPage() {
   const supabase = await getSupabaseServerClient();
@@ -24,6 +25,8 @@ export default async function DashboardPage() {
     .order("event_date", { ascending: true });
 
   const { share, sectionsSupported } = await loadShareRecord(supabase, user.id);
+  // Referrals are extra context on this page: if they fail to load, the table still works.
+  const asksByApp = await loadApplicationAsks(supabase, user.id).catch(() => ({}));
 
   const apps = applications ?? [];
   const allEvents = events ?? [];
@@ -60,6 +63,7 @@ export default async function DashboardPage() {
         applications={apps}
         events={allEvents}
         upcomingEvents={upcomingEvents}
+        asksByApp={asksByApp}
         userId={user.id}
       />
     </div>

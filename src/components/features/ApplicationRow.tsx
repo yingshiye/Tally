@@ -31,6 +31,7 @@ import { formatUntil } from "@/lib/format/relative";
 import { EditApplicationModal } from "./EditApplicationModal";
 import { AddEventModal } from "./AddEventModal";
 import { AttachResumeVersionDialog } from "./AttachResumeVersionDialog";
+import { ReferralHoldChip } from "./referrals/ApplicationReferrals";
 
 type Application = Tables<"applications">;
 type Event = Tables<"events">;
@@ -165,6 +166,7 @@ export function ApplicationRow({
                   </p>
                 </>
               )}
+              <ReferralHoldChip applicationId={application.id} />
               {application.submitted_resume_version_id && (
                 <p className="mt-1 flex items-center gap-1 text-xs text-success-text">
                   <FileCheck2 className="size-3" aria-hidden="true" />

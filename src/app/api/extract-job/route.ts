@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { generateJson, GeminiError } from "@/lib/ai/gemini";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const MAX_JD_CHARS = 20_000;
-const GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 const EXTRACTED_JOB_SCHEMA = {
   type: "object",
@@ -17,8 +17,9 @@ const EXTRACTED_JOB_SCHEMA = {
       description: "Whether the posting mentions visa sponsorship / work authorization requirements.",
     },
     sponsorship_quote: { type: "string", description: "Short verbatim quote backing the sponsorship field, or empty string if not_mentioned." },
+    job_id: { type: "string", description: "The posting's job ID / requisition number exactly as written, or empty string if not stated." },
   },
-  required: ["company", "role", "location", "deadline", "sponsorship", "sponsorship_quote"],
+  required: ["company", "role", "location", "deadline", "sponsorship", "sponsorship_quote", "job_id"],
 };
 
 interface ExtractedJob {
@@ -28,6 +29,7 @@ interface ExtractedJob {
   deadline: string;
   sponsorship: "sponsors" | "no_sponsorship" | "not_mentioned";
   sponsorship_quote: string;
+  job_id: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -59,57 +61,16 @@ export async function POST(request: NextRequest) {
 
   const trimmedJd = jdText.trim().slice(0, MAX_JD_CHARS);
 
-  let response: Response;
-  try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `Extract structured fields from this job posting. Leave a field as an empty string if the posting doesn't state it — never guess.\n\n${trimmedJd}`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: EXTRACTED_JOB_SCHEMA,
-          },
-        }),
-      }
-    );
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Extraction request failed" },
-      { status: 502 }
-    );
-  }
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => "");
-    return NextResponse.json(
-      { error: `Gemini request failed (${response.status}): ${errText}` },
-      { status: 502 }
-    );
-  }
-
-  const data = await response.json();
-  const textPart: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!textPart) {
-    return NextResponse.json({ error: "Model did not return structured data" }, { status: 502 });
-  }
-
   let extracted: ExtractedJob;
   try {
-    extracted = JSON.parse(textPart);
-  } catch {
-    return NextResponse.json({ error: "Model returned malformed JSON" }, { status: 502 });
+    extracted = (await generateJson({
+      apiKey,
+      prompt: `Extract structured fields from this job posting. Leave a field as an empty string if the posting doesn't state it — never guess.\n\n${trimmedJd}`,
+      schema: EXTRACTED_JOB_SCHEMA,
+    })) as ExtractedJob;
+  } catch (err) {
+    if (err instanceof GeminiError && err.detail) console.error("extract-job:", err.status, err.detail.slice(0, 500));
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Extraction request failed" }, { status: 502 });
   }
 
   return NextResponse.json({ extracted });

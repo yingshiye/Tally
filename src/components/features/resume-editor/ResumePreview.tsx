@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useEditor } from "./useEditorController";
 import { useMeasurements } from "./MeasurementContext";
 import { EditableHeader } from "./EditableHeader";
 import { SectionBlock } from "./SectionBlock";
 import { SortableList } from "./dnd/SortableList";
+import { DragScaleContext } from "./dnd/SortableItem";
 import { AddSectionDialog } from "./AddSectionDialog";
 import { PrintPreview } from "./PrintPreview";
 import { ZoomControl } from "./ZoomControl";
@@ -37,7 +38,10 @@ export function ResumePreview({
   const { draft, style, reorderSections } = useEditor();
   const { measurements } = useMeasurements();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1);
+  // null follows the fit-to-width scale; a number is a zoom the user picked.
+  const [editZoom, setEditZoom] = useState<number | null>(null);
+  const [fitScale, setFitScale] = useState(1);
+  const zoom = editZoom ?? fitScale;
   // null follows the whole-page fit; kept here so it survives a trip to Edit.
   const [previewZoom, setPreviewZoom] = useState<number | null>(null);
 
@@ -46,13 +50,21 @@ export function ResumePreview({
     [draft.sections],
   );
 
-  const handleFit = () => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const available = el.clientWidth - 64; // subtract p-8 (2rem) horizontal padding
-    const fitZoom = available / PAGE_WIDTH_PX;
-    setZoom(Math.min(2, Math.max(0.3, fitZoom)));
-  };
+    const fit = () => {
+      // A hidden pane has no size; keep the last real scale.
+      if (el.clientWidth === 0) return;
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      const available = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      setFitScale(Math.min(1, available / PAGE_WIDTH_PX));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const pagePadding = style.margin_in * DPI;
   const printable = printableHeightPx(style.margin_in);
@@ -149,7 +161,9 @@ export function ResumePreview({
       <div className={`relative flex-1 overflow-hidden ${view === "edit" ? "" : "hidden"}`}>
         <div
           ref={scrollRef}
-          className="h-full overflow-auto bg-gray-100 p-8 dark:bg-gray-900"
+          data-testid="resume-edit-scroller"
+          // A stable gutter keeps a scrollbar appearing from changing the fit.
+          className="h-full overflow-auto bg-gray-100 p-2 pb-16 [scrollbar-gutter:stable] sm:p-4 sm:pb-16 dark:bg-gray-900"
         >
           {/* Zoom scales the rendered page without changing its layout width, so
               measurement keeps working in real Letter pixels at any zoom. */}
@@ -189,15 +203,17 @@ export function ResumePreview({
                     marginTop: 8,
                   }}
                 >
-                  <SortableList
-                    id={`sections:${draft.resume.id}`}
-                    ids={orderedSections.map((s) => s.id)}
-                    onReorder={(ids) => void reorderSections(ids)}
-                  >
-                    {orderedSections.map((section) => (
-                      <SectionBlock key={section.id} section={section} />
-                    ))}
-                  </SortableList>
+                  <DragScaleContext value={zoom}>
+                    <SortableList
+                      id={`sections:${draft.resume.id}`}
+                      ids={orderedSections.map((s) => s.id)}
+                      onReorder={(ids) => void reorderSections(ids)}
+                    >
+                      {orderedSections.map((section) => (
+                        <SectionBlock key={section.id} section={section} />
+                      ))}
+                    </SortableList>
+                  </DragScaleContext>
                   <div className="print:hidden">
                     <AddSectionDialog inline />
                   </div>
@@ -207,7 +223,7 @@ export function ResumePreview({
           </div>
         </div>
 
-        <ZoomControl zoom={zoom} onZoomChange={setZoom} onFit={handleFit} />
+        <ZoomControl zoom={zoom} onZoomChange={setEditZoom} onFit={() => setEditZoom(null)} />
       </div>
     </div>
   );

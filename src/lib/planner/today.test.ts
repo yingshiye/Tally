@@ -117,3 +117,20 @@ test("window is the full work window; backlog excludes tasks pinned for the date
   assert.equal(r.window.startAt, "2026-05-04T16:00:00.000Z");
   assert.equal(r.window.endAt, "2026-05-05T04:00:00.000Z");
 });
+
+test("referral follow-ups: due by the end of the day, oldest first, earlier days marked overdue", () => {
+  const ask = (n: number, dueAt: string) => ({
+    askId: uid(300 + n), contactName: `Person ${n}`, company: "Lumen Labs", role: "SWE Intern", kind: "follow_up" as const, dueAt,
+  });
+  const r = buildToday(base({
+    referralAsks: [
+      ask(1, "2026-05-05T06:59:00Z"), // 23:59 local on the 4th: due today
+      ask(2, "2026-05-03T18:00:00Z"), // the 3rd: overdue
+      ask(3, "2026-05-05T07:00:00Z"), // 00:00 local on the 5th: not yet
+      ask(4, "2026-05-04T07:00:00Z"), // 00:00 local on the 4th: due today, not overdue
+    ],
+  }));
+  todayResponseSchema.parse(r);
+  assert.deepEqual(r.referralFollowUps.map((f) => [f.contactName, f.overdue]), [["Person 2", true], ["Person 4", false], ["Person 1", false]]);
+  assert.deepEqual(buildToday(base()).referralFollowUps, []);
+});

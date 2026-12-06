@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { CalendarPlus, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +27,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { withTimeout } from "@/lib/utils";
 import { useFieldOptions } from "@/lib/hooks/useFieldOptions";
 import type { Tables, ApplicationStatus } from "@/types/supabase";
+import { applyGuard, referralHold } from "@/lib/referrals/hold";
+import { ApplicationReferralsSection, useApplicationAsks } from "./referrals/ApplicationReferrals";
 
 const SUPABASE_TIMEOUT_MS = 10_000;
 
@@ -114,6 +116,8 @@ export function EditApplicationModal({
     status: application.status,
     applied_date: application.applied_date ?? "",
     job_url: application.job_url ?? "",
+    job_ref: application.job_ref ?? "",
+    job_description: application.job_description ?? "",
     notes: application.notes ?? "",
   });
   const [localEvents, setLocalEvents] = useState(events);
@@ -127,6 +131,12 @@ export function EditApplicationModal({
   const [eventDeleting, setEventDeleting] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<Event | null>(null);
   const router = useRouter();
+  const hold = referralHold(useApplicationAsks(application.id));
+  /** Set once you've seen the "nobody has referred you yet" warning for this status. */
+  const [guardAck, setGuardAck] = useState<ApplicationStatus | null>(null);
+  const guard = applyGuard(application.status, form.status, hold);
+  // The form is long: bring the warning into view when it appears. Stable, so it runs once per mount.
+  const revealOnMount = useCallback((el: HTMLDivElement | null) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" }), []);
   const roleOptions = useFieldOptions("role", userId);
   const locationOptions = useFieldOptions("location", userId);
 
@@ -177,6 +187,11 @@ export function EditApplicationModal({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    // First save with a pending referral: show the warning instead; the second click saves.
+    if (guard && guardAck !== form.status) {
+      setGuardAck(form.status);
+      return;
+    }
     setLoading(true);
 
     const supabase = getSupabaseBrowserClient();
@@ -188,6 +203,8 @@ export function EditApplicationModal({
         status: form.status,
         location: form.location || null,
         job_url: form.job_url || null,
+        job_ref: form.job_ref.trim() || null,
+        job_description: form.job_description.trim() || null,
         applied_date: form.applied_date || null,
         notes: form.notes || null,
       })
@@ -391,14 +408,38 @@ export function EditApplicationModal({
                 onChange={(value) => set("applied_date", value)}
               />
             </div>
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="edit-job_url">Job posting URL</Label>
+                <Input
+                  id="edit-job_url"
+                  type="url"
+                  placeholder="https://jobs.example.com/..."
+                  value={form.job_url}
+                  onChange={(event) => set("job_url", event.target.value)}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="edit-job_ref">Job ID</Label>
+                <Input
+                  id="edit-job_ref"
+                  placeholder="R-24817"
+                  value={form.job_ref}
+                  onChange={(event) => set("job_ref", event.target.value)}
+                  maxLength={100}
+                />
+              </div>
+            </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="edit-job_url">Job posting URL</Label>
-              <Input
-                id="edit-job_url"
-                type="url"
-                placeholder="https://jobs.example.com/..."
-                value={form.job_url}
-                onChange={(event) => set("job_url", event.target.value)}
+              <Label htmlFor="edit-job_description">Job description</Label>
+              <Textarea
+                id="edit-job_description"
+                placeholder="Paste the job posting. Referral drafts are written from it."
+                value={form.job_description}
+                onChange={(event) => set("job_description", event.target.value)}
+                rows={3}
+                maxLength={20_000}
+                className="max-h-40 overflow-y-auto"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -411,6 +452,28 @@ export function EditApplicationModal({
                 rows={3}
               />
             </div>
+            {guard && guardAck === form.status && (
+              <div
+                role="alert"
+                ref={revealOnMount}
+                className="flex flex-col gap-2 rounded-md bg-warning-bg px-3 py-2 text-xs text-warning-text"
+              >
+                <p>
+                  <span className="font-medium">{guard}</span>{" "}
+                  {hold.kind === "waiting" && `Waiting on ${hold.names.join(", ")}.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    set("status", "wishlist");
+                    setGuardAck(null);
+                  }}
+                  className="self-start font-medium underline underline-offset-2"
+                >
+                  Keep it in Wishlist
+                </button>
+              </div>
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex justify-end gap-2 pt-1">
               <Button
@@ -421,7 +484,7 @@ export function EditApplicationModal({
                 Cancel
               </Button>
               <Button type="submit" disabled={loading}>
-                {loading ? "Saving…" : "Save application"}
+                {loading ? "Saving…" : guard && guardAck === form.status ? "Save anyway" : "Save application"}
               </Button>
             </div>
           </form>
@@ -611,6 +674,9 @@ export function EditApplicationModal({
                 ))}
               </div>
             )}
+            <div className="mt-6">
+              <ApplicationReferralsSection applicationId={application.id} status={form.status} />
+            </div>
           </section>
         </div>
       </DialogContent>

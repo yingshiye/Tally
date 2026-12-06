@@ -53,8 +53,12 @@ const EMPTY_FORM = {
   status: "applied" as ApplicationStatus,
   applied_date: "",
   job_url: "",
+  job_ref: "",
   notes: "",
 };
+
+/** Same cap as the applications.job_description check constraint. */
+const MAX_JD_CHARS = 20_000;
 
 type ExtractedJob = {
   company: string;
@@ -63,6 +67,7 @@ type ExtractedJob = {
   deadline: string;
   sponsorship: "sponsors" | "no_sponsorship" | "not_mentioned";
   sponsorship_quote: string;
+  job_id?: string;
 };
 
 const SPONSORSHIP_LABEL: Record<ExtractedJob["sponsorship"], string> = {
@@ -127,6 +132,7 @@ export function AddApplicationModal({
           company: extracted.company || prev.company,
           role: extracted.role || prev.role,
           location: extracted.location || prev.location,
+          job_ref: extracted.job_id?.trim().slice(0, 100) || prev.job_ref,
           notes: nextNotes,
         };
       });
@@ -186,6 +192,8 @@ export function AddApplicationModal({
           status: form.status,
           location: form.location || null,
           job_url: normalizedJobUrl,
+          job_ref: form.job_ref.trim() || null,
+          job_description: jdText.trim().slice(0, MAX_JD_CHARS) || null,
           applied_date: form.applied_date || null,
           notes: form.notes || null,
         }),
@@ -275,6 +283,7 @@ export function AddApplicationModal({
               value={jdText}
               onChange={(e) => setJdText(e.target.value)}
               rows={3}
+              maxLength={MAX_JD_CHARS}
               className="max-h-40 overflow-y-auto"
             />
             <Button
@@ -292,7 +301,8 @@ export function AddApplicationModal({
               <p className="text-sm text-danger-text">{extractError}</p>
             )}
             <p className="text-xs text-muted-foreground">
-              Fills in company, role, and location below — review before saving.
+              Fills in company, role, location, and job ID below — review before saving. The description is
+              saved with the application.
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -357,15 +367,27 @@ export function AddApplicationModal({
               onChange={(value) => set("applied_date", value)}
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="job_url">Job posting URL</Label>
-            <Input
-              id="job_url"
-              type="url"
-              placeholder="https://jobs.example.com/..."
-              value={form.job_url}
-              onChange={(e) => set("job_url", e.target.value)}
-            />
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor="job_url">Job posting URL</Label>
+              <Input
+                id="job_url"
+                type="url"
+                placeholder="https://jobs.example.com/..."
+                value={form.job_url}
+                onChange={(e) => set("job_url", e.target.value)}
+              />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor="job_ref">Job ID</Label>
+              <Input
+                id="job_ref"
+                placeholder="R-24817"
+                value={form.job_ref}
+                onChange={(e) => set("job_ref", e.target.value)}
+                maxLength={100}
+              />
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="notes">Notes</Label>

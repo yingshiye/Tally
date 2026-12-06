@@ -33,7 +33,7 @@ npm run seed:planner -- --email you@example.com [--reset]   # fictional planner 
 # Supabase
 npx supabase start | stop
 npx supabase db reset                                        # local reset + re-run migrations
-npx supabase gen types typescript --local > src/types/supabase.ts
+npx supabase gen types typescript --local > /tmp/gen.ts      # reference output to compare against src/types/supabase.ts
 npx supabase migration new <name>
 npx supabase db push                                         # remote — only with explicit user approval
 ```
@@ -51,11 +51,14 @@ src/
       settings/           # status cards + /settings/[section] (planner, calendar, capture, account)
       prep/               # NeetCode 150 tracker
       watchlist/          # careers-page monitoring
+      referrals/          # LinkedIn referral outreach: people, asks, composer (?compose=<askId>, ?add=<applicationId>)
       resumes/            # resume list + /resumes/[resumeId] editor
       resume-blocks/      # reusable block library
+    p/[token]/            # public read-only prep progress share page
     api/
       cron/check-jobs/    # scheduled watchlist check (see vercel.json)
       extract-job/        # JD paste-to-autofill
+      referrals/draft/    # AI drafts of referral messages from the saved JD + a resume (signed-in, rate-limited)
       planner/            # today (GET), capture and calendar-sync (POST, token) routes
   components/
     ui/                   # shadcn primitives
@@ -65,9 +68,11 @@ src/
     resume/               # editor domain logic, measurement, versions, export (unit-tested)
     prep/                 # NeetCode 150 data
     planner/              # DayPilot pure logic + server/ (actions, queries)
+    referrals/            # referral pipeline pure logic (stages, hold, templates, checks, AI prompt) + server/
+    ai/gemini.ts          # shared server-only Gemini JSON client
     format/relative.ts    # relative day helpers (formatUntil / formatAgo)
     applications/         # next-event helper
-  types/supabase.ts       # generated — never hand-edit
+  types/supabase.ts       # hand-maintained; must match `supabase gen types` output column for column
   proxy.ts                # Next.js 16 proxy (replaces middleware.ts): refreshes the session and guards /dashboard; the other (dashboard) pages redirect to /login themselves in their server component
 supabase/migrations/      # schema source of truth
 e2e/                      # Playwright specs
@@ -79,12 +84,20 @@ e2e/                      # Playwright specs
 - **Client Components:** import from `lib/supabase/client.ts` (singleton browser client).
 - **Auth:** email/password and Google via Supabase Auth; `@supabase/ssr` keeps the JWT in cookies. `proxy.ts` calls `supabase.auth.getUser()` on every request to refresh the token and guard protected routes.
 - **RLS:** every table has RLS enabled; user data policies are `auth.uid() = user_id`. RLS is the security boundary.
-- **Types:** import from `src/types/supabase.ts`; regenerate after any schema change and commit the result.
+- **Types:** import from `src/types/supabase.ts`. It is hand-maintained because it narrows text columns to domain unions (`ApplicationStatus`, referral stages) and JSONB columns to domain shapes (`StyleSettings`, …), which `gen types` can't express. After any schema change, run `gen types` to a scratch file and update this file so every table, column and nullability matches; never replace it wholesale.
 - Some resume operations go through Postgres RPC functions (e.g. `create_resume`, `update_resume_metadata`); `applications.submitted_resume_version_id` is writable only via `set_application_resume_version`.
 
 ### Data model
 
-Tables (see `src/types/supabase.ts` and `supabase/migrations/` for columns): `applications`, `events`, `user_watchlist`, `url_snapshots`, `study_task_progress`, `user_field_options`, `resumes`, `resume_headers`, `resume_sections`, `resume_entries`, `resume_entry_bullets`, `resume_versions`, `resume_library_blocks`, `resume_library_bullets`, and the `planner_*` tables (preferences, projects, tasks, inbox_items, blocks, calendar_events, changes, goal_logs).
+Tables (see `src/types/supabase.ts` and `supabase/migrations/` for columns): `applications`, `events`, `user_watchlist`, `url_snapshots`, `study_task_progress`, `prep_shares` (public read via the `get_public_prep_share` RPC, served at `/p/[token]`), `user_field_options`, `resumes`, `resume_headers`, `resume_sections`, `resume_entries`, `resume_entry_bullets`, `resume_versions`, `resume_library_blocks`, `resume_library_bullets`, the `referral_*` tables (contacts, asks, messages, templates), and the `planner_*` tables (preferences, projects, tasks, inbox_items, blocks, calendar_events, changes, goals, goal_logs, integrations).
+
+## Resume editor invariants
+
+- Page count is measured from an offscreen, non-interactive copy of the real print document (`ResumeMeasurementDocument` / `useResumeMeasurement`), never from the editable preview. `ResumeDocumentContent` is shared by PDF export, version snapshots, and measurement. Do not reintroduce height measurement from the editable preview.
+- Print-style CSS changes can still shift pagination; check them against a real PDF export.
+- Resume content is library-first: build blocks in `/resume-blocks`, then add them to a resume. Never fabricate resume content or bypass the block/library model.
+- Version snapshots are read-only and immutable.
+- Date inputs reuse `src/components/ui/date-picker.tsx`; do not add another picker style.
 
 Application status is one of `wishlist | applied | oa | interview | offer | rejected`.
 
@@ -125,7 +138,7 @@ PLANNER_CAPTURE_USER_ID=     # optional: the one user that endpoint writes to (s
 - Writes that move, postpone, drop, or complete things are appended to `planner_changes`.
 - `POST /api/planner/capture` is write-only, bearer-token authenticated (constant-time compare, checked before the body is read), size-limited, rate-limited from the database, and writes one inbox row for one fixed user. Keep it that way; see `docs/daypilot/capture-endpoint.md`.
 - `POST /api/planner/calendar-sync` authenticates with a per-user token stored only as a SHA-256 hash (`planner_integrations`), replaces only that user's `apple`-source events inside the window it is sent, and returns counts only. Keep it that way; see `docs/daypilot/calendar-sync.md`.
-- No LLM calls in phase 1. Build specs: `docs/prompts/daypilot-phase1.md`, `docs/daypilot/engine-spec.md`.
+- No LLM calls in phase 1. Next-phase scheduler spec: `docs/daypilot/engine-spec.md`.
 
 ## Working agreements
 

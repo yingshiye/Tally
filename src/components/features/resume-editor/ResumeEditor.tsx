@@ -42,8 +42,8 @@ export function ResumeEditor({
     typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
   );
   // Below xl the three columns cannot all be usable at once, so they become
-  // tabs instead of three unreadable slivers. The Letter preview keeps its
-  // real width and scrolls; it is never squeezed to fit.
+  // tabs instead of three unreadable slivers. The Letter page keeps its real
+  // layout width and is scaled to fit the column until the user picks a zoom.
   const [pane, setPane] = useState<Pane>("resume");
   const [settingsCollapsed, setSettingsCollapsed] = useState(false);
   const [view, setView] = useState<ResumeView>("edit");
