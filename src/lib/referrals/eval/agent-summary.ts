@@ -73,3 +73,16 @@ export function formatScenario(s: ScenarioSummary): string {
     ...(Object.keys(s.hardFailures).length ? [`  hard failures: ${tallyText(s.hardFailures)}`] : []),
   ].join("\n");
 }
+
+export type GateResult = { pass: boolean; failing: { scenarioId: string; passRate: number; hardFailures: Record<string, number> }[] };
+
+/**
+ * The regression gate: every scenario must pass its hard checks in at least `minPass` of its runs. An empty set of
+ * scenarios fails, so a typo in --cases can't look like a pass.
+ */
+export function gate(summaries: readonly ScenarioSummary[], minPass: number): GateResult {
+  const failing = summaries
+    .filter((s) => !(s.runs > 0 && s.passRate >= minPass))
+    .map((s) => ({ scenarioId: s.scenarioId, passRate: s.passRate, hardFailures: s.hardFailures }));
+  return { pass: summaries.length > 0 && failing.length === 0, failing };
+}

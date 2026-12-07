@@ -21,6 +21,28 @@ const STEP_LABEL: Record<string, string> = {
 
 type Phase = { type: "idle" } | { type: "running" } | { type: "done"; run: AgentRunView } | { type: "error"; message: string };
 
+const POLL_EVERY_MS = 2_000;
+/** The server stops a run by itself within about a minute; stop asking a little after that. */
+const GIVE_UP_AFTER_MS = 75_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const FALLBACK = "Couldn't prepare drafts. Try again, or start from a template.";
+
+type StatusBody = { status: "running" } | { status: "done"; run: AgentRunView } | { status: "failed"; message?: string };
+
+/** Asks how a run is going until it finishes. A run continues on the server even if this page goes away. */
+async function waitForRun(runId: string): Promise<Phase> {
+  const started = Date.now();
+  while (Date.now() - started < GIVE_UP_AFTER_MS) {
+    await sleep(POLL_EVERY_MS);
+    const res = await fetch(`/api/referrals/agent?run=${encodeURIComponent(runId)}`, { cache: "no-store" });
+    const body = (await res.json().catch(() => null)) as (StatusBody & { message?: string }) | null;
+    if (!res.ok || !body) return { type: "error", message: body?.message || FALLBACK };
+    if (body.status === "done") return { type: "done", run: body.run };
+    if (body.status === "failed") return { type: "error", message: body.message || FALLBACK };
+  }
+  return { type: "error", message: "This is taking longer than usual. Check back in a minute; any drafts it saves will appear on their rows." };
+}
+
 /** The header button for the due box. Drafts the assistant saves show up on their rows after a refresh. */
 export function PrepareDraftsButton({ onPhase }: { onPhase: (p: Phase) => void }) {
   const router = useRouter();
@@ -31,12 +53,14 @@ export function PrepareDraftsButton({ onPhase }: { onPhase: (p: Phase) => void }
     onPhase({ type: "running" });
     try {
       const res = await fetch("/api/referrals/agent", { method: "POST" });
-      const body = (await res.json().catch(() => null)) as (AgentRunView & { message?: string }) | { message?: string } | null;
-      if (!res.ok || !body || !("steps" in body)) {
-        onPhase({ type: "error", message: (body && "message" in body && body.message) || "Couldn't prepare drafts. Try again, or start from a template." });
+      const body = (await res.json().catch(() => null)) as { runId?: string; message?: string } | null;
+      // 202: started. 409: one is already running (maybe from another tab), so follow that one instead.
+      if ((res.status === 202 || res.status === 409) && body?.runId) {
+        const phase = await waitForRun(body.runId);
+        onPhase(phase);
+        if (phase.type === "done") router.refresh();
       } else {
-        onPhase({ type: "done", run: body });
-        router.refresh();
+        onPhase({ type: "error", message: body?.message || FALLBACK });
       }
     } catch {
       onPhase({ type: "error", message: "Couldn't reach the server. Try again." });

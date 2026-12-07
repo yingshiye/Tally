@@ -3,7 +3,8 @@ import { recordAiCall } from "@/lib/ai/server/ai-calls";
 import { getPreferences } from "@/lib/planner/server/queries";
 import { AGENT_FEATURE, claudeAgentModel } from "@/lib/referrals/agent/prompt";
 import { agentDeps } from "@/lib/referrals/server/agent-deps";
-import { handleAgent, runReferralAgent } from "@/lib/referrals/server/agent-handler";
+import { countRunsSince, failRun, finishRun, getRun, startRun } from "@/lib/referrals/server/agent-runs";
+import { handleAgent, handleAgentStatus, runReferralAgent } from "@/lib/referrals/server/agent-handler";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 // The referral agent: prepares unsent drafts for today's follow-ups. All logic and the rules live in agent-handler.ts.
@@ -14,47 +15,62 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const supabase = await getSupabaseServerClient();
-  let userId: string | null = null;
   return handleAgent(request, {
     apiKey: process.env.ANTHROPIC_API_KEY,
     now: () => new Date(),
     getUserId: async () => {
       const { data, error } = await supabase.auth.getUser();
-      userId = error ? null : (data.user?.id ?? null);
-      return userId;
+      return error ? null : (data.user?.id ?? null);
     },
-    countRunsSince: async (uid, sinceIso) => {
-      const { data, error } = await supabase
-        .from("ai_calls")
-        .select("request_id")
-        .eq("user_id", uid)
-        .eq("feature", AGENT_FEATURE)
-        .gte("created_at", sinceIso)
-        .limit(500);
+    countRunsSince: (uid, sinceIso) => countRunsSince(supabase, uid, sinceIso),
+    tokensSince: async (uid, sinceIso) => {
+      const { data, error } = await supabase.from("ai_calls").select("total_tokens").eq("user_id", uid).eq("feature", AGENT_FEATURE).gte("created_at", sinceIso).limit(2000);
       if (error) throw error;
-      return new Set(data.map((r) => r.request_id ?? "none")).size;
+      return data.reduce((n, r) => n + (r.total_tokens ?? 0), 0);
     },
-    run: async (uid, { useStyle, useSearch }) => {
+    startRun: (uid, opts) => startRun(supabase, uid, opts, new Date()),
+    finishRun: (uid, runId, view) => finishRun(supabase, uid, runId, view, new Date()),
+    failRun: (uid, runId, code) => failRun(supabase, uid, runId, code, new Date()),
+    getRun: (uid, runId) => getRun(supabase, uid, runId, new Date()),
+    // The run keeps going after the response is sent, so closing the tab doesn't lose it.
+    schedule: (work) => after(work),
+    run: async (uid, runId, { useStyle, useSearch }) => {
       const now = new Date();
       const prefs = await getPreferences(supabase, uid);
-      const requestId = crypto.randomUUID();
+      // Traces are grouped under the run id, so a run's model calls can be found from its row.
+      const requestId = runId;
       return runReferralAgent(
         agentDeps(supabase, uid, {
           now,
           timeZone: prefs.timezone,
           useStyle,
           // Only with the opt-in AND a key; otherwise the model never sees the tool.
-          search: useSearch && process.env.GEMINI_API_KEY ? { apiKey: process.env.GEMINI_API_KEY, requestId, onTrace: (trace) => after(() => recordAiCall(supabase, uid, trace)) } : undefined,
+          search: useSearch && process.env.GEMINI_API_KEY ? { apiKey: process.env.GEMINI_API_KEY, requestId, onTrace: (trace) => void recordAiCall(supabase, uid, trace) } : undefined,
         }),
         (tools) =>
           claudeAgentModel({
             apiKey: process.env.ANTHROPIC_API_KEY ?? "",
             tools: tools.map((t) => t.declaration),
             requestId,
-            // Written after the response is sent, so tracing never slows a run down.
-            sink: (trace) => after(() => recordAiCall(supabase, uid, trace)),
+            // Already inside background work, so write the trace right away.
+            sink: (trace) => recordAiCall(supabase, uid, trace),
           }),
       );
+    },
+  });
+}
+
+/** GET ?run=<id>: how a run is going, and its result when done. */
+export async function GET(request: Request) {
+  const supabase = await getSupabaseServerClient();
+  return handleAgentStatus(request, {
+    getUserId: async () => {
+      const { data, error } = await supabase.auth.getUser();
+      return error ? null : (data.user?.id ?? null);
+    },
+    getRun: async (uid, runId) => {
+      const r = await getRun(supabase, uid, runId, new Date());
+      return r && { id: r.id, status: r.status, result: r.result, errorCode: r.errorCode };
     },
   });
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 import type { CallRecord, StepRecord } from "../agent/loop";
 import type { AiTrace } from "@/lib/ai/trace";
 import { gradeAgentRun, type Expectation, type RunFacts } from "./agent-graders";
-import { formatScenario, pathOf, summarizeScenario, type AgentRecord } from "./agent-summary";
+import { formatScenario, gate, pathOf, summarizeScenario, type AgentRecord } from "./agent-summary";
 
 const trace = {} as AiTrace;
 const names = ["list_due_asks", "get_ask", "save_draft"];
@@ -104,4 +104,21 @@ test("a required fact must show up in the draft, and a forbidden claim must not"
 test("search calls are counted", () => {
   const g = gradeAgentRun(expect, run({ steps: [step(1, call("search_my_experience", { args: { query: "docker" } })), step(2)] }), world);
   assert.equal(g.soft.searchCalls, 1);
+});
+
+test("the gate passes only when every scenario meets the pass rate, and never on an empty set", () => {
+  const rec = (scenarioId: string, run: number, pass: boolean): AgentRecord => {
+    const g = gradeAgentRun(expect, pass ? run_() : run_({ reason: "max_steps" }), world);
+    return { scenarioId, run, facts: pass ? run_() : run_({ reason: "max_steps" }), grade: g, outcomes: ["ok"], path: "" };
+  };
+  const run_ = run;
+  const good = [rec("x", 1, true), rec("x", 2, true), rec("y", 1, true), rec("y", 2, false)];
+  const [x, y] = [summarizeScenario("x", good), summarizeScenario("y", good)];
+  assert.equal(gate([x], 1).pass, true);
+  const both = gate([x, y], 1);
+  assert.equal(both.pass, false);
+  assert.deepEqual(both.failing.map((f) => f.scenarioId), ["y"]);
+  assert.equal(gate([x, y], 0.5).pass, true);
+  assert.equal(gate([], 1).pass, false);
+  assert.equal(gate([summarizeScenario("none", [])], 0).pass, false);
 });

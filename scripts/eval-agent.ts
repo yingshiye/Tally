@@ -5,6 +5,7 @@
 //   npm run eval:agent -- --label baseline                      # every scenario, 3 runs each
 //   npm run eval:agent -- --runs 1 --cases single-followup --label smoke
 //   npm run eval:agent -- --provider gemini --label gemini    # Gemini instead (free tier: needs pacing)
+//   npm run eval:gate                                           # regression gate: 2 runs per scenario, exit 1 if any hard check fails
 //   npm run eval:agent -- --dry-run                             # print the plan; no key, no network
 //   npm run eval:agent -- regrade evals/referrals/results/agent-x.json     # re-score saved runs; no calls
 //   npm run eval:agent -- compare evals/referrals/results/agent-a.json evals/referrals/results/agent-b.json
@@ -20,7 +21,7 @@ import { runAgent } from "../src/lib/referrals/agent/loop";
 import { AGENT_SYSTEM, AGENT_TASK, claudeAgentModel, geminiAgentModel } from "../src/lib/referrals/agent/prompt";
 import { buildTools } from "../src/lib/referrals/agent/tools";
 import { gradeAgentRun } from "../src/lib/referrals/eval/agent-graders";
-import { formatScenario, pathOf, summarizeScenario, type AgentRecord } from "../src/lib/referrals/eval/agent-summary";
+import { formatScenario, gate, pathOf, summarizeScenario, type AgentRecord } from "../src/lib/referrals/eval/agent-summary";
 import { AGENT_SCENARIOS, worldDeps, type AgentScenario } from "../evals/referrals/agent-cases";
 
 const RESULTS_DIR = path.join(__dirname, "..", "evals", "referrals", "results");
@@ -44,6 +45,9 @@ function args(argv: string[]) {
     // Gemini's free tier allows about 15 requests a minute; Claude needs no pacing.
     paceMs: Math.max(0, Number(get("pace-ms") ?? (provider === "claude" ? 0 : 4500))),
     dryRun: argv.includes("--dry-run"),
+    /** Exit 1 unless every scenario's hard-check pass rate is at least `minPass` (default: all runs). */
+    gate: argv.includes("--gate"),
+    minPass: Math.min(1, Math.max(0, Number(get("min-pass") ?? 1))),
   };
 }
 
@@ -107,7 +111,16 @@ async function run(argv: string[]) {
   const file = path.join(RESULTS_DIR, `${meta.createdAt.replace(/[:.]/g, "-")}-agent-${a.label}.json`);
   writeFileSync(file, JSON.stringify({ meta, records } satisfies Saved, null, 2));
   console.log(`\nSaved ${path.relative(process.cwd(), file)}\n`);
-  for (const s of scenarios) console.log(formatScenario(summarizeScenario(s.id, records)) + "\n");
+  const summaries = scenarios.map((s) => summarizeScenario(s.id, records));
+  for (const s of summaries) console.log(formatScenario(s) + "\n");
+  if (a.gate) {
+    const g = gate(summaries, a.minPass);
+    if (g.pass) console.log(`GATE PASSED: every scenario met its hard checks in at least ${(a.minPass * 100).toFixed(0)}% of runs.`);
+    else {
+      console.log(`GATE FAILED: ${g.failing.map((f) => `${f.scenarioId} ${(f.passRate * 100).toFixed(0)}%`).join(", ")}`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 function load(file: string | undefined): Saved {

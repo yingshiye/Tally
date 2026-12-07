@@ -90,10 +90,23 @@ export function agentDeps(supabase: Supabase, userId: string, o: { now: Date; ti
     ...(o.search ? { searchExperience: searchExperience(supabase, userId, o.search) } : {}),
 
     saveDraft: async (askId, kind, body) => {
+      // An unsent AI draft of this kind is already waiting (from an earlier run): leave it alone.
+      const existing = await supabase
+        .from("referral_messages")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("ask_id", askId)
+        .eq("kind", kind)
+        .eq("source", "ai")
+        .is("sent_at", null)
+        .limit(1);
+      if (existing.error) throw existing.error;
+      if (existing.data.length > 0) return false;
       const { error } = await supabase
         .from("referral_messages")
         .insert({ user_id: userId, ask_id: askId, kind, channel: CHANNEL_FOR[kind], body: body.slice(0, 2000), source: "ai" });
       if (error) throw error;
+      return true;
     },
   };
 }

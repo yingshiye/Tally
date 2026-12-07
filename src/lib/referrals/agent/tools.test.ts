@@ -241,3 +241,12 @@ test("a fact found by search may be used in a draft; the same sentence is refuse
   await call(tools, "save_draft", { ask_id: "a1", resume_id: "r1", kind: "follow_up", body });
   assert.equal(saves.length, 1);
 });
+
+test("a draft that already exists from an earlier run is refused with a skip instruction and not counted", async () => {
+  const { d } = deps({ saveDraft: async () => false });
+  const { tools, saved } = buildTools(d);
+  await call(tools, "list_due_asks");
+  await call(tools, "list_resumes");
+  await refuses(call(tools, "save_draft", { ask_id: "a1", resume_id: "r1", kind: "follow_up", body: GOOD }), /already exists from an earlier run/);
+  assert.equal(saved.length, 0);
+});

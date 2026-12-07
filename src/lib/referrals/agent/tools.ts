@@ -50,8 +50,11 @@ export type AgentDeps = {
   loadStyleExamples?: () => Promise<StyleExample[]>;
   /** Omit to keep the search tool out of the agent's reach (not opted in, or nothing indexed). Best matches first. */
   searchExperience?: (query: string, limit: number) => Promise<ExperienceHit[]>;
-  /** Inserts one unsent draft (source 'ai'). */
-  saveDraft: (askId: string, kind: MessageKind, body: string) => Promise<void>;
+  /**
+   * Inserts one unsent draft (source 'ai'). Returns false, writing nothing, when an unsent AI draft of that kind
+   * already exists for the ask (a run you started earlier): drafts you may have edited are never doubled up.
+   */
+  saveDraft: (askId: string, kind: MessageKind, body: string) => Promise<boolean | void>;
 };
 
 /** One of the user's own library bullets that matched a search, written as the resume facts are: "Title at Org: bullet". */
@@ -290,7 +293,9 @@ export function buildTools(deps: AgentDeps, opts: { maxDrafts?: number } = {}): 
       if (c.warnings.length > 0) {
         throw new ToolError(`Not saved. Fix and call save_draft again: ${c.warnings.map((w) => `${w.kind} (${w.detail})`).join("; ")}`);
       }
-      await deps.saveDraft(ask_id, kind, body);
+      if ((await deps.saveDraft(ask_id, kind, body)) === false) {
+        throw new ToolError(`An unsent ${kind} draft for this ask already exists from an earlier run. Skip this ask; do not write another.`);
+      }
       saved.push({ askId: ask_id, resumeId: resume_id, kind, body });
       return { saved: true, drafts_saved_this_run: saved.length, drafts_left: maxDrafts - saved.length };
     },

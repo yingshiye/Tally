@@ -39,6 +39,7 @@ export type ReferralMessageKind = "connection_note" | "ask" | "follow_up" | "tha
 export type ReferralChannel = "connection_note" | "message" | "inmail" | "email";
 export type ReferralMessageSource = "template" | "ai" | "manual";
 export type EmbeddingSourceType = "resume_bullet" | "sent_message";
+export type AgentRunStatus = "running" | "done" | "failed";
 export type AiCallOutcome = "ok" | "rate_limited" | "overloaded" | "timeout" | "network" | "bad_output" | "http_error";
 
 // ─── Resume Builder domain enums ────────────────────────────────────────────
@@ -95,6 +96,42 @@ export type StyleSettings = {
 export type Database = {
   public: {
     Tables: {
+      agent_runs: {
+        Row: {
+          id: string;
+          user_id: string;
+          status: AgentRunStatus;
+          use_style: boolean;
+          use_search: boolean;
+          result: Json | null;
+          error_code: string | null;
+          created_at: string;
+          finished_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          status?: AgentRunStatus;
+          use_style?: boolean;
+          use_search?: boolean;
+          result?: Json | null;
+          error_code?: string | null;
+          created_at?: string;
+          finished_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          status?: AgentRunStatus;
+          use_style?: boolean;
+          use_search?: boolean;
+          result?: Json | null;
+          error_code?: string | null;
+          created_at?: string;
+          finished_at?: string | null;
+        };
+        Relationships: [];
+      };
       ai_calls: {
         Row: {
           id: string;
