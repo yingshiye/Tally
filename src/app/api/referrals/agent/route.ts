@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     getRun: (uid, runId) => getRun(supabase, uid, runId, new Date()),
     // The run keeps going after the response is sent, so closing the tab doesn't lose it.
     schedule: (work) => after(work),
-    run: async (uid, runId, { useStyle, useSearch }) => {
+    run: async (uid, runId, { useStyle, useSearch, useRules }) => {
       const now = new Date();
       const prefs = await getPreferences(supabase, uid);
       // Traces are grouped under the run id, so a run's model calls can be found from its row.
@@ -44,6 +44,7 @@ export async function POST(request: Request) {
           now,
           timeZone: prefs.timezone,
           useStyle,
+          useRules,
           // Only with the opt-in AND a key; otherwise the model never sees the tool.
           search: useSearch && process.env.GEMINI_API_KEY ? { apiKey: process.env.GEMINI_API_KEY, requestId, onTrace: (trace) => void recordAiCall(supabase, uid, trace) } : undefined,
         }),

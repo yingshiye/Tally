@@ -14,6 +14,7 @@ import { checkCaptureLimit, type CaptureLimits } from "@/lib/planner/capture-aut
 import { buildDraftPrompt, validateDrafts, type DraftInput, type DraftWarning, type Drafts } from "../ai";
 import type { ResumeFacts } from "../facts";
 import type { StyleExample } from "../style";
+import type { MessageKind } from "../types";
 
 export const MAX_DRAFT_BODY_BYTES = 4 * 1024;
 /** Each generation saves one row per message kind. */
@@ -26,6 +27,8 @@ export const draftRequestSchema = z.object({
   premium: z.boolean().default(false),
   /** Copy the voice of messages you sent. Off unless asked: it sends those messages to the model. */
   useStyle: z.boolean().default(false),
+  /** Apply the writing rules you turned on. Off unless asked: it sends those rule sentences to the model. */
+  useRules: z.boolean().default(false),
 });
 
 export type DraftInputs = {
@@ -46,6 +49,8 @@ export type DraftDeps = {
   loadResume: (userId: string, resumeId: string) => Promise<ResumeFacts | null>;
   /** Redacted examples of your own sent messages. A failure here only means drafting without them. */
   loadStyleExamples?: (userId: string) => Promise<StyleExample[]>;
+  /** The writing rules you turned on. A failure here only means drafting without them. */
+  loadRules?: (userId: string) => Promise<{ text: string; kind: MessageKind | null }[]>;
   generate: (prompt: string) => Promise<unknown>;
   saveDrafts: (userId: string, askId: string, drafts: Drafts) => Promise<void>;
   limits?: CaptureLimits;
@@ -57,6 +62,8 @@ export type DraftSuccess = {
   warnings: DraftWarning[];
   /** How many of your past messages shaped the voice. 0 when off or none qualified. */
   styledBy: number;
+  /** How many of your writing rules were applied. 0 when off or none are on. */
+  rulesUsed: number;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -89,7 +96,7 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
   }
   const parsed = draftRequestSchema.safeParse(body);
   if (!parsed.success) return err(400, "invalid_input", "Pick a person and a resume.");
-  const { askId, resumeId, premium, useStyle } = parsed.data;
+  const { askId, resumeId, premium, useStyle, useRules } = parsed.data;
 
   const limits = deps.limits ?? DRAFT_LIMITS;
   const now = deps.now();
@@ -123,6 +130,15 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
       }
     }
 
+    let rules: { text: string; kind: MessageKind | null }[] = [];
+    if (useRules && deps.loadRules) {
+      try {
+        rules = await deps.loadRules(userId);
+      } catch (e) {
+        console.error("referrals draft: writing rules failed:", e instanceof Error ? e.name : "unknown error");
+      }
+    }
+
     const input: DraftInput = {
       jd: ask.jd,
       role: ask.role,
@@ -131,6 +147,7 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
       facts: resume.facts,
       premium,
       examples,
+      rules,
     };
 
     let output: unknown;
@@ -150,6 +167,7 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
       basedOn: checked.usedFactIds.map((id) => ({ id, text: factById.get(id) ?? "" })),
       warnings: checked.warnings,
       styledBy: examples.length,
+      rulesUsed: rules.length,
     };
     return json(200, result);
   } catch (e) {
