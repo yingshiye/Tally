@@ -4,6 +4,7 @@ import { tracedGenerator } from "@/lib/ai/traced-generate";
 import { DRAFT_RESPONSE_SCHEMA } from "@/lib/referrals/ai";
 import { resumeFacts } from "@/lib/referrals/facts";
 import { handleDraft } from "@/lib/referrals/server/draft-handler";
+import { loadActiveRuleTexts } from "@/lib/referrals/server/rules-queries";
 import { loadStyleExamples } from "@/lib/referrals/server/style-examples";
 import { loadResumeDraft } from "@/lib/resume/draft";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
       return draft ? resumeFacts(draft) : null;
     },
     loadStyleExamples: (userId) => loadStyleExamples(supabase, userId),
+    loadRules: (userId) => loadActiveRuleTexts(supabase, userId),
     generate: tracedGenerator({
       apiKey: process.env.GEMINI_API_KEY ?? "",
       feature: "referral_draft",

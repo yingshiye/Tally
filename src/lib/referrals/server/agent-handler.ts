@@ -26,6 +26,8 @@ export const agentRequestSchema = z.object({
   useStyle: z.boolean().default(false),
   /** Let the agent search your whole experience library by meaning. Sends short search phrases to the embedding model. Off unless asked. */
   useSearch: z.boolean().default(false),
+  /** Let the agent read the writing rules you turned on. Only those rule sentences are sent. Off unless asked. */
+  useRules: z.boolean().default(false),
 });
 
 export type AgentStepView = { index: number; calls: { name: string; outcome: "ok" | "error" | "not_run"; error?: string }[] };
@@ -80,7 +82,7 @@ export type AgentHandlerDeps = {
   getRun: (userId: string, runId: string) => Promise<RunState | null>;
   /** Keeps `work` going after the response has been sent (Next's `after`). */
   schedule: (work: () => Promise<void>) => void;
-  run: (userId: string, runId: string, opts: { useStyle: boolean; useSearch: boolean }) => Promise<AgentRunView>;
+  run: (userId: string, runId: string, opts: { useStyle: boolean; useSearch: boolean; useRules: boolean }) => Promise<AgentRunView>;
   limits?: CaptureLimits;
   tokenBudget?: number;
 };
@@ -121,7 +123,7 @@ export async function handleAgent(request: Request, deps: AgentHandlerDeps): Pro
   }
   const parsed = agentRequestSchema.safeParse(body);
   if (!parsed.success) return err(400, "invalid_input", "Couldn't read the request.");
-  const opts = { useStyle: parsed.data.useStyle, useSearch: parsed.data.useSearch };
+  const opts = { useStyle: parsed.data.useStyle, useSearch: parsed.data.useSearch, useRules: parsed.data.useRules };
 
   const limits = deps.limits ?? AGENT_LIMITS;
   const now = deps.now();

@@ -39,6 +39,7 @@ export type ReferralMessageKind = "connection_note" | "ask" | "follow_up" | "tha
 export type ReferralChannel = "connection_note" | "message" | "inmail" | "email";
 export type ReferralMessageSource = "template" | "ai" | "manual";
 export type EmbeddingSourceType = "resume_bullet" | "sent_message";
+export type StyleRuleStatus = "suggested" | "on" | "off";
 export type AgentRunStatus = "running" | "done" | "failed";
 export type AiCallOutcome = "ok" | "rate_limited" | "overloaded" | "timeout" | "network" | "bad_output" | "http_error";
 
@@ -985,6 +986,39 @@ export type Database = {
           source?: ReferralMessageSource;
           sent_at?: string | null;
           created_at?: string;
+        };
+        Relationships: [];
+      };
+      referral_style_rules: {
+        Row: {
+          id: string;
+          user_id: string;
+          text: string;
+          kind: ReferralMessageKind | null;
+          status: StyleRuleStatus;
+          evidence_count: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          text: string;
+          kind?: ReferralMessageKind | null;
+          status?: StyleRuleStatus;
+          evidence_count?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          text?: string;
+          kind?: ReferralMessageKind | null;
+          status?: StyleRuleStatus;
+          evidence_count?: number;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };

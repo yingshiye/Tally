@@ -194,3 +194,33 @@ test("if loading style examples fails, drafting still works without them", async
   assert.equal(res.status, 200);
   assert.equal((await res.json()).styledBy, 0);
 });
+
+test("writing rules are loaded only when asked for, go in the prompt, and are counted in the reply", async () => {
+  const calls: string[] = [];
+  const { d, prompts } = deps({
+    loadRules: async (u) => {
+      calls.push(u);
+      return [{ text: "Keep follow-ups to two short sentences.", kind: "follow_up" }];
+    },
+  });
+  const off = await (await handleDraft(post(valid), d)).json();
+  assert.equal(off.rulesUsed, 0);
+  assert.equal(calls.length, 0);
+  assert.doesNotMatch(prompts[0], /MY WRITING RULES/);
+
+  const on = await (await handleDraft(post({ ...valid, useRules: true }), d)).json();
+  assert.deepEqual(calls, [USER]);
+  assert.equal(on.rulesUsed, 1);
+  assert.match(prompts[1], /MY WRITING RULES\n- \(follow-up\) Keep follow-ups to two short sentences\./);
+  assert.equal((await handleDraft(post({ ...valid, useRules: "yes" }), d)).status, 400);
+});
+
+test("if loading writing rules fails, drafting still works without them", async () => {
+  const orig = console.error;
+  console.error = () => {};
+  const { d } = deps({ loadRules: async () => { throw new Error("db down"); } });
+  const res = await handleDraft(post({ ...valid, useRules: true }), d);
+  console.error = orig;
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).rulesUsed, 0);
+});
