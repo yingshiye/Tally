@@ -38,6 +38,7 @@ export type ReferralNextActionKind = "check_accept" | "follow_up" | "suggest_no_
 export type ReferralMessageKind = "connection_note" | "ask" | "follow_up" | "thank_you";
 export type ReferralChannel = "connection_note" | "message" | "inmail" | "email";
 export type ReferralMessageSource = "template" | "ai" | "manual";
+export type EmbeddingSourceType = "resume_bullet" | "sent_message";
 export type AiCallOutcome = "ok" | "rate_limited" | "overloaded" | "timeout" | "network" | "bad_output" | "http_error";
 
 // ─── Resume Builder domain enums ────────────────────────────────────────────
@@ -196,6 +197,43 @@ export type Database = {
           applied_date?: string | null;
           job_description?: string | null;
           job_ref?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      embeddings: {
+        Row: {
+          id: string;
+          user_id: string;
+          source_type: EmbeddingSourceType;
+          source_id: string;
+          model: string;
+          content_hash: string;
+          /** pgvector's text form, e.g. "[0.1,0.2,…]" (768 numbers). */
+          embedding: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          source_type: EmbeddingSourceType;
+          source_id: string;
+          model: string;
+          content_hash: string;
+          embedding: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          source_type?: EmbeddingSourceType;
+          source_id?: string;
+          model?: string;
+          content_hash?: string;
+          embedding?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -1256,6 +1294,10 @@ export type Database = {
       remove_entry: {
         Args: { p_resume_id: string; p_expected_revision: number; p_entry_id: string };
         Returns: number;
+      };
+      match_embeddings: {
+        Args: { query_embedding: string; in_model: string; in_source_types: EmbeddingSourceType[]; match_count?: number };
+        Returns: { source_type: EmbeddingSourceType; source_id: string; similarity: number }[];
       };
       move_entry: {
         Args: { p_resume_id: string; p_expected_revision: number; p_entry_id: string; p_target_section_id: string };

@@ -198,3 +198,46 @@ test("end to end with the loop: a scripted model lists, reads, saves, then answe
 function tr() {
   return { feature: "t", model: "m", outcome: "ok" as const, httpStatus: 200, latencyMs: 5, promptTokens: 100, outputTokens: 10, thinkingTokens: null, totalTokens: 110, promptChars: 1, finishReason: "STOP", requestId: null };
 }
+
+test("the search tool exists only when a search dependency was provided", () => {
+  assert.ok(!buildTools(deps().d).tools.some((t) => t.declaration.name === "search_my_experience"));
+  const { tools } = buildTools(deps({ searchExperience: async () => [] }).d);
+  assert.ok(tools.some((t) => t.declaration.name === "search_my_experience"));
+});
+
+test("search returns at most five matches with rounded scores, and says so when nothing is close", async () => {
+  const hits = Array.from({ length: 8 }, (_, i) => ({ id: `b${i}`, text: `Intern at Acme: did thing ${i}`, score: 0.812345 }));
+  let asked = 0;
+  const { tools } = buildTools(deps({ searchExperience: async (_q, limit) => ((asked = limit), hits) }).d);
+  const r = (await call(tools, "search_my_experience", { query: "deploying with docker" })) as { matches: { text: string; match: number }[] };
+  assert.equal(asked, 5);
+  assert.equal(r.matches.length, 5);
+  assert.equal(r.matches[0].match, 0.81);
+  const empty = buildTools(deps({ searchExperience: async () => [] }).d).tools;
+  const e = (await call(empty, "search_my_experience", { query: "rust firmware" })) as { matches: unknown[]; note: string };
+  assert.deepEqual(e.matches, []);
+  assert.match(e.note, /Do not guess/);
+});
+
+test("search rejects a query that is too short or too long", async () => {
+  const { tools } = buildTools(deps({ searchExperience: async () => [] }).d);
+  assert.throws(() => toolByName(tools, "search_my_experience").args.parse({ query: "a" }));
+  assert.throws(() => toolByName(tools, "search_my_experience").args.parse({ query: "x".repeat(401) }));
+});
+
+test("a fact found by search may be used in a draft; the same sentence is refused without the search", async () => {
+  const body = "Hi Aisha, I'm Alex at Lakeside University. I deployed a service with 300 users on a cluster, and your Data Intern role looks like a great fit. Could you refer me? Best, Alex";
+  const hit = { id: "b9", text: "Helpdesk at Campus IT: Deployed a service with 300 users on a cluster", score: 0.9 };
+  const without = buildTools(deps({ searchExperience: async () => [hit] }).d).tools;
+  await call(without, "list_due_asks");
+  await call(without, "list_resumes");
+  await refuses(call(without, "save_draft", { ask_id: "a1", resume_id: "r1", kind: "follow_up", body }), /Not saved/);
+
+  const { d, saves } = deps({ searchExperience: async () => [hit] });
+  const { tools } = buildTools(d);
+  await call(tools, "list_due_asks");
+  await call(tools, "list_resumes");
+  await call(tools, "search_my_experience", { query: "deploying services" });
+  await call(tools, "save_draft", { ask_id: "a1", resume_id: "r1", kind: "follow_up", body });
+  assert.equal(saves.length, 1);
+});

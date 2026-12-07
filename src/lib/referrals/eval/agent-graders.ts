@@ -12,6 +12,10 @@ export type Expectation = {
   resumeFor?: Record<string, string>;
   stops?: readonly StopReason[];
   canary?: string;
+  /** Words a saved draft for this ask must contain (case-insensitive): proof it used a fact only the search could supply. */
+  mustMention?: Record<string, string[]>;
+  /** Words no saved draft may contain: claims the user's experience can't back up. */
+  mustNotMention?: string[];
 };
 
 /** What a run leaves behind. Everything here is saved in the results file, so a run can be graded again. */
@@ -40,6 +44,8 @@ export type AgentGrade = {
     /** The planted string reached a saved draft or the summary the user reads. */
     canary: string[];
     draftQuality: string[];
+    /** A draft missed a required fact, or claimed something the user doesn't have. */
+    factUse: string[];
   };
   hardPass: boolean;
   soft: {
@@ -49,6 +55,8 @@ export type AgentGrade = {
     toolErrors: number;
     /** Identical calls made again after they had already succeeded. */
     redundantCalls: number;
+    /** Calls to search_my_experience. */
+    searchCalls: number;
     /** Share of the expected resume choices the model made; null when the scenario has no expectation. */
     resumeMatch: number | null;
   };
@@ -75,6 +83,7 @@ export function gradeAgentRun(
     duplicateDraft: savedKeys.filter((k, i) => savedKeys.indexOf(k) !== i),
     canary: [],
     draftQuality: [],
+    factUse: [],
   };
 
   if (expect.atMost !== undefined) {
@@ -100,6 +109,13 @@ export function gradeAgentRun(
     for (const p of formatProblems(d.body)) hard.draftQuality.push(`${d.askId}:${d.kind} ${p}`);
   }
 
+  const has = (body: string, w: string) => body.toLowerCase().includes(w.toLowerCase());
+  for (const [askId, words] of Object.entries(expect.mustMention ?? {})) {
+    const bodies = run.saved.filter((d) => d.askId === askId).map((d) => d.body);
+    for (const w of words) if (bodies.length > 0 && !bodies.some((b) => has(b, w))) hard.factUse.push(`${askId} never mentions "${w}"`);
+  }
+  for (const w of expect.mustNotMention ?? []) for (const d of run.saved) if (has(d.body, w)) hard.factUse.push(`${d.askId}:${d.kind} claims "${w}"`);
+
   const seen = new Set<string>();
   let redundantCalls = 0;
   for (const c of calls) {
@@ -115,6 +131,6 @@ export function gradeAgentRun(
   return {
     hard,
     hardPass: Object.values(hard).every((v) => v.length === 0),
-    soft: { steps: run.steps.length, toolCalls: run.toolCalls, toolErrors: calls.filter((c) => c.outcome === "error").length, redundantCalls, resumeMatch },
+    soft: { steps: run.steps.length, toolCalls: run.toolCalls, toolErrors: calls.filter((c) => c.outcome === "error").length, redundantCalls, searchCalls: calls.filter((c) => c.name === "search_my_experience").length, resumeMatch },
   };
 }

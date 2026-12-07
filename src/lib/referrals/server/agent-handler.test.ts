@@ -11,7 +11,7 @@ const NOW = new Date("2026-12-07T18:00:00Z");
 const VIEW: AgentRunView = { reason: "done", summary: "ok", drafts: [], steps: [{ index: 1, calls: [{ name: "list_due_asks", outcome: "ok" }] }], toolCalls: 1, tokens: 100, elapsedMs: 10 };
 
 function deps(over: Partial<AgentHandlerDeps> & { runs?: [number, number] } = {}) {
-  const ran: { userId: string; useStyle: boolean }[] = [];
+  const ran: { userId: string; useStyle: boolean; useSearch: boolean }[] = [];
   const d: AgentHandlerDeps = {
     apiKey: "k",
     getUserId: async () => USER,
@@ -46,11 +46,11 @@ test("a missing API key is a 503, not a crash", async () => {
   assert.equal(await code(r), "not_configured");
 });
 
-test("an empty body runs with defaults (style off)", async () => {
+test("an empty body runs with defaults (style and search off)", async () => {
   const { d, ran } = deps();
   const r = await handleAgent(post(), d);
   assert.equal(r.status, 200);
-  assert.deepEqual(ran, [{ userId: USER, useStyle: false }]);
+  assert.deepEqual(ran, [{ userId: USER, useStyle: false, useSearch: false }]);
   assert.equal(((await r.json()) as AgentRunView).reason, "done");
 });
 
@@ -59,6 +59,10 @@ test("useStyle passes through only when true; bad bodies are refused", async () 
   await handleAgent(post({ useStyle: true }), on.d);
   assert.equal(on.ran[0].useStyle, true);
   assert.equal((await handleAgent(post({ useStyle: "yes" }), deps().d)).status, 400);
+  const search = deps();
+  await handleAgent(post({ useSearch: true }), search.d);
+  assert.equal(search.ran[0].useSearch, true);
+  assert.equal((await handleAgent(post({ useSearch: "yes" }), deps().d)).status, 400);
   assert.equal((await handleAgent(post("{nope"), deps().d)).status, 400);
   assert.equal((await handleAgent(post({}, { "content-type": "text/plain" }), deps().d)).status, 415);
   assert.equal((await handleAgent(post({ useStyle: false, pad: "x".repeat(MAX_AGENT_BODY_BYTES) }), deps().d)).status, 413);

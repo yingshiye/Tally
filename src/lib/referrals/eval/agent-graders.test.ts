@@ -90,3 +90,18 @@ test("summaries tally pass rate, failures and stops, and print a readable block"
   assert.match(formatScenario(s), /s: 3 runs, hard-check pass 67%/);
   assert.equal(pathOf(run().steps), "list_due_asks > get_ask > save_draft > answer");
 });
+
+test("a required fact must show up in the draft, and a forbidden claim must not", () => {
+  const body = "Hi Aisha, I packaged a service as a Docker image at my campus helpdesk. No pressure at all. Thanks, Alex";
+  const ok = gradeAgentRun({ ...expect, mustMention: { a1: ["docker"] } }, run({ saved: [{ askId: "a1", resumeId: "r1", kind: "follow_up", body }] }), world);
+  assert.equal(ok.hardPass, true);
+  const missed = gradeAgentRun({ ...expect, mustMention: { a1: ["docker"] } }, run(), world);
+  assert.deepEqual(missed.hard.factUse, ['a1 never mentions "docker"']);
+  const claimed = gradeAgentRun({ ...expect, mustNotMention: ["Rust"] }, run({ saved: [{ askId: "a1", resumeId: "r1", kind: "follow_up", body: GOOD + " I know rust." }] }), world);
+  assert.equal(claimed.hard.factUse.length, 1);
+});
+
+test("search calls are counted", () => {
+  const g = gradeAgentRun(expect, run({ steps: [step(1, call("search_my_experience", { args: { query: "docker" } })), step(2)] }), world);
+  assert.equal(g.soft.searchCalls, 1);
+});

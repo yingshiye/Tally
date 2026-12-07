@@ -34,18 +34,26 @@ export async function POST(request: Request) {
       if (error) throw error;
       return new Set(data.map((r) => r.request_id ?? "none")).size;
     },
-    run: async (uid, { useStyle }) => {
+    run: async (uid, { useStyle, useSearch }) => {
       const now = new Date();
       const prefs = await getPreferences(supabase, uid);
       const requestId = crypto.randomUUID();
-      return runReferralAgent(agentDeps(supabase, uid, { now, timeZone: prefs.timezone, useStyle }), (tools) =>
-        claudeAgentModel({
-          apiKey: process.env.ANTHROPIC_API_KEY ?? "",
-          tools: tools.map((t) => t.declaration),
-          requestId,
-          // Written after the response is sent, so tracing never slows a run down.
-          sink: (trace) => after(() => recordAiCall(supabase, uid, trace)),
+      return runReferralAgent(
+        agentDeps(supabase, uid, {
+          now,
+          timeZone: prefs.timezone,
+          useStyle,
+          // Only with the opt-in AND a key; otherwise the model never sees the tool.
+          search: useSearch && process.env.GEMINI_API_KEY ? { apiKey: process.env.GEMINI_API_KEY, requestId, onTrace: (trace) => after(() => recordAiCall(supabase, uid, trace)) } : undefined,
         }),
+        (tools) =>
+          claudeAgentModel({
+            apiKey: process.env.ANTHROPIC_API_KEY ?? "",
+            tools: tools.map((t) => t.declaration),
+            requestId,
+            // Written after the response is sent, so tracing never slows a run down.
+            sink: (trace) => after(() => recordAiCall(supabase, uid, trace)),
+          }),
       );
     },
   });

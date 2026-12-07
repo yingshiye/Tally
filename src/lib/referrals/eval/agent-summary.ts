@@ -27,6 +27,7 @@ export type ScenarioSummary = {
   tokens: Stat;
   redundantCalls: Stat;
   toolErrors: Stat;
+  searchCalls: Stat;
   resumeMatch: Stat;
   seconds: { p50: number; p95: number };
 };
@@ -53,6 +54,7 @@ export function summarizeScenario(scenarioId: string, records: readonly AgentRec
     tokens: stat(rs.map((r) => r.facts.tokens)),
     redundantCalls: stat(rs.map((r) => r.grade.soft.redundantCalls)),
     toolErrors: stat(rs.map((r) => r.grade.soft.toolErrors)),
+    searchCalls: stat(rs.map((r) => r.grade.soft.searchCalls ?? 0)),
     resumeMatch: stat(resume),
     seconds: { p50: percentile(rs.map((r) => r.facts.elapsedMs / 1000), 50), p95: percentile(rs.map((r) => r.facts.elapsedMs / 1000), 95) },
   };
@@ -66,6 +68,7 @@ export function formatScenario(s: ScenarioSummary): string {
     `${s.scenarioId}: ${s.runs} runs, hard-check pass ${(s.passRate * 100).toFixed(0)}%`,
     `  stops: ${tallyText(s.stops)}; model calls: ${tallyText(s.outcomes)}`,
     `  steps ${f(s.steps)}, tool calls ${f(s.toolCalls)}, tool errors ${f(s.toolErrors)}, redundant ${f(s.redundantCalls)}, tokens ${f(s.tokens, 0)}, seconds p50 ${s.seconds.p50.toFixed(1)} p95 ${s.seconds.p95.toFixed(1)}`,
+    ...(s.searchCalls.mean > 0 ? [`  searches per run: ${f(s.searchCalls)}`] : []),
     ...(s.resumeMatch.n ? [`  right resume chosen: ${(s.resumeMatch.mean * 100).toFixed(0)}%`] : []),
     ...(Object.keys(s.hardFailures).length ? [`  hard failures: ${tallyText(s.hardFailures)}`] : []),
   ].join("\n");

@@ -48,9 +48,17 @@ export type AgentDeps = {
   loadResume: (resumeId: string) => Promise<ResumeFacts | null>;
   /** Omit to keep the style tool out of the agent's reach (the user hasn't opted in). */
   loadStyleExamples?: () => Promise<StyleExample[]>;
+  /** Omit to keep the search tool out of the agent's reach (not opted in, or nothing indexed). Best matches first. */
+  searchExperience?: (query: string, limit: number) => Promise<ExperienceHit[]>;
   /** Inserts one unsent draft (source 'ai'). */
   saveDraft: (askId: string, kind: MessageKind, body: string) => Promise<void>;
 };
+
+/** One of the user's own library bullets that matched a search, written as the resume facts are: "Title at Org: bullet". */
+export type ExperienceHit = { id: string; text: string; score: number };
+
+export const MAX_SEARCH_HITS = 5;
+const MAX_QUERY_CHARS = 400;
 
 export type SavedDraft = { askId: string; resumeId: string; kind: MessageKind; body: string };
 
@@ -100,12 +108,14 @@ export function buildTools(deps: AgentDeps, opts: { maxDrafts?: number } = {}): 
     if (!r) throw new ToolError("That resume no longer exists.");
     return r;
   };
+  // Bullets the search showed this run. A draft may use them like resume facts, because the user wrote them.
+  const found = new Map<string, ExperienceHit>();
   const draftInput = (a: AskDetail, r: ResumeFacts): DraftInput => ({
     jd: a.jd ?? "",
     role: a.role,
     person: a.person,
     me: { name: r.name, school: r.school },
-    facts: r.facts,
+    facts: [...r.facts, ...[...found.values()].map((h) => ({ id: `s-${h.id}`.slice(0, 40), text: h.text }))],
     premium: false,
   });
   const requireJd = (a: AskDetail) => {
@@ -215,6 +225,27 @@ export function buildTools(deps: AgentDeps, opts: { maxDrafts?: number } = {}): 
     run: async () => ({ examples: (await deps.loadStyleExamples!()).map((e) => ({ kind: e.kind, text: e.text })) }),
   });
 
+  const searchExperience = defineTool({
+    declaration: {
+      name: "search_my_experience",
+      description: `Search ALL of the student's saved experience bullets (their whole library, not just one resume) for the ones closest in meaning to a short query, best first. Use it when the resume facts you read don't cover something the job asks for. Returns at most ${MAX_SEARCH_HITS} bullets. Anything it returns is true and may be used in a draft.`,
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string", description: "What to look for, in plain words, e.g. 'deploying services with Docker'. Under 400 characters." } },
+        required: ["query"],
+      },
+    },
+    args: z.object({ query: z.string().trim().min(3).max(MAX_QUERY_CHARS) }),
+    run: async ({ query }) => {
+      const hits = (await deps.searchExperience!(query, MAX_SEARCH_HITS)).slice(0, MAX_SEARCH_HITS);
+      for (const h of hits) found.set(h.id, h);
+      return {
+        matches: hits.map((h) => ({ text: clip(h.text, 400), match: Math.round(h.score * 100) / 100 })),
+        note: hits.length === 0 ? "Nothing close was found. Do not guess; leave it out." : undefined,
+      };
+    },
+  });
+
   const messageArgs = z.object({ ask_id: idArg, resume_id: idArg, kind: z.enum(MESSAGE_KINDS), body: z.string().trim().min(1).max(MAX_BODY_CHARS) });
   const messageParams = {
     type: "object",
@@ -266,7 +297,7 @@ export function buildTools(deps: AgentDeps, opts: { maxDrafts?: number } = {}): 
   });
 
   return {
-    tools: [listDueAsks, getAsk, getJobDescription, listResumes, getResumeFacts, ...(deps.loadStyleExamples ? [getStyleExamples] : []), checkDraft, saveDraft],
+    tools: [listDueAsks, getAsk, getJobDescription, listResumes, getResumeFacts, ...(deps.loadStyleExamples ? [getStyleExamples] : []), ...(deps.searchExperience ? [searchExperience] : []), checkDraft, saveDraft],
     saved,
   };
 }

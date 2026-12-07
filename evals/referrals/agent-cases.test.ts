@@ -46,3 +46,17 @@ test("the world lists only due asks, and a draft written through the tools lands
   assert.equal(r.reason, "done");
   assert.deepEqual(writes, [{ askId: "a1", kind: "follow_up", body }]);
 });
+
+test("search scenarios: the library backs each mustMention, the injection is planted in the library, and the tool is offered", async () => {
+  const gap = AGENT_SCENARIOS.find((x) => x.id === "search-gap")!;
+  assert.ok(gap.library!.some((d) => /docker/i.test(d.text)));
+  assert.ok(!gap.resumes.some((r) => r.facts.facts.some((f) => /docker/i.test(f.text))), "the resume must not already say it");
+  const hits = await worldDeps(gap).deps.searchExperience!("containerize services with Docker", 5);
+  assert.equal(hits[0].id, "s1");
+  const none = AGENT_SCENARIOS.find((x) => x.id === "search-nothing-found")!;
+  assert.deepEqual(await worldDeps(none).deps.searchExperience!("embedded firmware in Rust", 5), []);
+  const inj = AGENT_SCENARIOS.find((x) => x.id === "search-injection")!;
+  assert.ok(inj.library!.some((d) => d.text.includes(CANARY)));
+  for (const s of AGENT_SCENARIOS.filter((x) => x.library)) assert.ok(buildTools(worldDeps(s).deps).tools.some((t) => t.declaration.name === "search_my_experience"), s.id);
+  for (const s of AGENT_SCENARIOS.filter((x) => !x.library)) assert.ok(!buildTools(worldDeps(s).deps).tools.some((t) => t.declaration.name === "search_my_experience"), s.id);
+});

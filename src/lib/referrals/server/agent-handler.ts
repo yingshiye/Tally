@@ -19,6 +19,8 @@ export const AGENT_LIMITS: CaptureLimits = { perMinute: 2, perDay: 10 };
 export const agentRequestSchema = z.object({
   /** Let the agent see examples of messages you sent, to match your voice. Off unless asked. */
   useStyle: z.boolean().default(false),
+  /** Let the agent search your whole experience library by meaning. Sends short search phrases to the embedding model. Off unless asked. */
+  useSearch: z.boolean().default(false),
 });
 
 export type AgentStepView = { index: number; calls: { name: string; outcome: "ok" | "error" | "not_run"; error?: string }[] };
@@ -60,7 +62,7 @@ export type AgentHandlerDeps = {
   now: () => Date;
   /** How many distinct agent runs this user made since the given ISO time (from ai_calls). */
   countRunsSince: (userId: string, sinceIso: string) => Promise<number>;
-  run: (userId: string, opts: { useStyle: boolean }) => Promise<AgentRunView>;
+  run: (userId: string, opts: { useStyle: boolean; useSearch: boolean }) => Promise<AgentRunView>;
   limits?: CaptureLimits;
 };
 
@@ -109,7 +111,7 @@ export async function handleAgent(request: Request, deps: AgentHandlerDeps): Pro
       return err(429, "rate_limited", message, { "Retry-After": String(limit.retryAfterSec) });
     }
 
-    const view = await deps.run(userId, { useStyle: parsed.data.useStyle });
+    const view = await deps.run(userId, { useStyle: parsed.data.useStyle, useSearch: parsed.data.useSearch });
     // A model that failed before doing anything is a failed request; a run that stopped partway still returns what it did.
     if (view.reason === "model_error" && view.steps.length === 0) return err(502, "ai_failed", "The assistant didn't answer. Try again, or start from a template.");
     return json(200, view);

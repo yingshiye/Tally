@@ -32,6 +32,13 @@ export const AGENT_SYSTEM = [
   "- Only use the tools you were given, and only ids that the list tools returned. Never repeat a tool call you already made.",
 ].join("\n");
 
+/** The search tool is optional, so its instruction is added only when the model can actually call it. */
+export const SEARCH_RULE =
+  "If search_my_experience is available: after reading the resume facts, if the job asks for something they don't cover, call it ONCE per ask with a short plain-words query. Use a match only if it truly fits; never stretch one. It may return nothing, then leave that topic out.";
+
+export const agentSystem = (tools: readonly { name: string }[]): string =>
+  tools.some((t) => t.name === "search_my_experience") ? `${AGENT_SYSTEM}\n\n${SEARCH_RULE}` : AGENT_SYSTEM;
+
 export type AgentModelOptions = {
   apiKey: string;
   tools: readonly ToolDeclaration[];
@@ -71,7 +78,7 @@ function agentModel(provider: Provider, o: AgentModelOptions): Model {
         apiKey: o.apiKey,
         contents,
         tools: [...o.tools],
-        system: AGENT_SYSTEM,
+        system: agentSystem(o.tools),
         toolMode,
         feature: AGENT_FEATURE,
         requestId: o.requestId,
