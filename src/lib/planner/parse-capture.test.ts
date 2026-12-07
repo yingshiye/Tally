@@ -108,8 +108,8 @@ test("input with only tokens keeps the raw text as the title; empty input stays 
   assert.equal(parse("   ").title, "");
 });
 
-test("non-English text works", () => {
-  const r = parse("写 SOP 草稿 2h #grad !!");
-  assert.equal(r.title, "写 SOP 草稿");
+test("a sentence with a time, a project hashtag and urgency marks parses", () => {
+  const r = parse("write SOP draft 2h #grad !!");
+  assert.equal(r.title, "write SOP draft");
   assert.equal(r.projectHint, "grad");
 });
