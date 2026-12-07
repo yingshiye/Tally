@@ -22,6 +22,7 @@ test("classifyOutcome separates rate limits, overload, timeouts, network and bad
   assert.equal(classifyOutcome({ httpStatus: 200, failure: "bad_output" }), "bad_output");
   assert.equal(classifyOutcome({ httpStatus: 429 }), "rate_limited");
   assert.equal(classifyOutcome({ httpStatus: 503 }), "overloaded");
+  assert.equal(classifyOutcome({ httpStatus: 529 }), "overloaded");
   assert.equal(classifyOutcome({ httpStatus: 400 }), "http_error");
   assert.equal(classifyOutcome({ httpStatus: 500 }), "http_error");
   assert.equal(classifyOutcome({ httpStatus: null, failure: "timeout" }), "timeout");

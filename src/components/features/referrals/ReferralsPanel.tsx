@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { AddPersonDialog } from "./AddPersonDialog";
 import { Chip, ComposerDialog } from "./ComposerDialog";
 import { initials, menuActions, primaryAction, STAGE_DOT, type PrimaryAction } from "./actions-for";
+import { PrepareDraftsButton, PrepareDraftsResult, type PrepareDraftsPhase } from "./PrepareDrafts";
 import { ReferredDialog } from "./ReferredDialog";
 import { emptyRoleChoice, RolePicker, roleInput, type RoleChoice } from "./RolePicker";
 import { errorText } from "./messages";
@@ -131,7 +132,7 @@ export function ReferralsPanel({
         <>
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <FunnelBar funnel={data.funnel} filter={filter} onFilter={setFilter} />
-            <DueBox rows={dueRows} overdue={overdue} onAction={(row) => runAction(row, primaryAction(row))} />
+            <DueBox rows={dueRows} overdue={overdue} drafts={data.aiDrafts} onAction={(row) => runAction(row, primaryAction(row))} />
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by relationship">
@@ -240,31 +241,54 @@ function FunnelBar({ funnel, filter, onFilter }: { funnel: Funnel; filter: Filte
   );
 }
 
-function DueBox({ rows, overdue, onAction }: { rows: ReferralRow[]; overdue: Set<string>; onAction: (row: ReferralRow) => void }) {
+function DueBox({
+  rows,
+  overdue,
+  drafts,
+  onAction,
+}: {
+  rows: ReferralRow[];
+  overdue: Set<string>;
+  drafts: ReferralsData["aiDrafts"];
+  onAction: (row: ReferralRow) => void;
+}) {
+  const [phase, setPhase] = useState<PrepareDraftsPhase>({ type: "idle" });
   return (
     <section aria-label="Follow up today" className="rounded-lg border border-border bg-card p-3 sm:p-4">
-      <h2 className="flex items-center gap-2 text-sm font-medium">
-        Follow up today
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">{rows.length}</span>
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-medium">
+          Follow up today
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">{rows.length}</span>
+        </h2>
+        {rows.length > 0 && <PrepareDraftsButton onPhase={setPhase} />}
+      </div>
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">Nothing due. Nice.</p>
       ) : (
         <ul className="mt-2 flex flex-col">
           {rows.slice(0, 4).map((row) => {
             const kind = row.ask.next_action_kind!;
+            const action = primaryAction(row);
+            const hasDraft = action?.type === "compose" && !!drafts[row.ask.id]?.[action.kind];
             return (
               <li key={row.ask.id} className="flex items-center justify-between gap-3 py-1">
                 <button type="button" onClick={() => onAction(row)} className="min-w-0 truncate text-left text-sm hover:underline">
                   {row.contact.full_name} <span className="text-muted-foreground">· {row.role.company}</span>
                 </button>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                    kind === "thank_you" ? "bg-success-bg text-success-text" : overdue.has(row.ask.id) ? "bg-danger-bg text-danger-text" : "bg-warning-bg text-warning-text",
+                <span className="flex shrink-0 items-center gap-2">
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs font-medium",
+                      kind === "thank_you" ? "bg-success-bg text-success-text" : overdue.has(row.ask.id) ? "bg-danger-bg text-danger-text" : "bg-warning-bg text-warning-text",
+                    )}
+                  >
+                    {NEXT_ACTION_LABEL[kind]}
+                  </span>
+                  {hasDraft && (
+                    <Button size="sm" onClick={() => onAction(row)} aria-label={`Review draft for ${row.contact.full_name}`}>
+                      Review
+                    </Button>
                   )}
-                >
-                  {NEXT_ACTION_LABEL[kind]}
                 </span>
               </li>
             );
@@ -272,6 +296,7 @@ function DueBox({ rows, overdue, onAction }: { rows: ReferralRow[]; overdue: Set
           {rows.length > 4 && <li className="pt-1 text-xs text-muted-foreground">+{rows.length - 4} more below</li>}
         </ul>
       )}
+      <PrepareDraftsResult phase={phase} />
     </section>
   );
 }

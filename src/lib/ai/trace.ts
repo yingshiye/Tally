@@ -59,7 +59,8 @@ export function parseUsage(data: unknown): Usage {
 export function classifyOutcome(r: { httpStatus: number | null; failure?: "timeout" | "network" | "bad_output" | null }): Outcome {
   if (r.httpStatus === null) return r.failure === "timeout" ? "timeout" : r.failure === "bad_output" ? "bad_output" : "network";
   if (r.httpStatus === 429) return "rate_limited";
-  if (r.httpStatus === 503) return "overloaded";
+  // 503 is Gemini's overload; 529 is Claude's.
+  if (r.httpStatus === 503 || r.httpStatus === 529) return "overloaded";
   if (r.httpStatus >= 200 && r.httpStatus < 300) return r.failure === "bad_output" ? "bad_output" : "ok";
   return "http_error";
 }
