@@ -30,6 +30,13 @@ npm test                   # unit tests (tsx --test)
 npm run test:e2e           # Playwright
 npm run seed:planner -- --email you@example.com [--reset]   # fictional planner data, local Supabase only
 
+# Referral AI evals (fictional data only; the agent evals call Claude and cost a few cents)
+npm run eval:agent -- --label x      # agent scenarios, 3 runs each; also `compare`, `regrade`, `--dry-run`
+npm run eval:gate                    # regression gate: 2 runs per scenario, exit 1 on any hard-check miss
+npm run eval:retrieval [-- --embeddings --label x]   # BM25 offline; --embeddings also calls Gemini
+npm run eval:referrals               # draft-quality eval
+npm run index:embeddings [-- --demo] # embeds one LOCAL user's resume bullets; refuses any non-local Supabase
+
 # Supabase
 npx supabase start | stop
 npx supabase db reset                                        # local reset + re-run migrations
@@ -59,6 +66,7 @@ src/
       cron/check-jobs/    # scheduled watchlist check (see vercel.json)
       extract-job/        # JD paste-to-autofill
       referrals/draft/    # AI drafts of referral messages from the saved JD + a resume (signed-in, rate-limited)
+      referrals/agent/    # POST starts a background run that prepares unsent drafts (202 + run id); GET ?run=<id> reports it (signed-in)
       planner/            # today (GET), capture and calendar-sync (POST, token) routes
   components/
     ui/                   # shadcn primitives
@@ -69,7 +77,10 @@ src/
     prep/                 # NeetCode 150 data
     planner/              # DayPilot pure logic + server/ (actions, queries)
     referrals/            # referral pipeline pure logic (stages, hold, templates, checks, AI prompt) + server/
-    ai/gemini.ts          # shared server-only Gemini JSON client
+      agent/              #   the agent: loop.ts (limits, stop reasons), tools.ts (what it may do), prompt.ts
+      retrieval/          #   BM25, embedding and hybrid rankers, retrieval metrics, indexing plan
+      eval/               #   graders and summaries for the evals; cases live in evals/referrals/
+    ai/                   # server-only model clients: gemini.ts (JSON + function calling), claude.ts (tool use), embed.ts (embeddings), trace.ts (call traces)
     format/relative.ts    # relative day helpers (formatUntil / formatAgo)
     applications/         # next-event helper
   types/supabase.ts       # hand-maintained; must match `supabase gen types` output column for column
@@ -89,7 +100,17 @@ e2e/                      # Playwright specs
 
 ### Data model
 
-Tables (see `src/types/supabase.ts` and `supabase/migrations/` for columns): `applications`, `events`, `user_watchlist`, `url_snapshots`, `study_task_progress`, `prep_shares` (public read via the `get_public_prep_share` RPC, served at `/p/[token]`), `user_field_options`, `resumes`, `resume_headers`, `resume_sections`, `resume_entries`, `resume_entry_bullets`, `resume_versions`, `resume_library_blocks`, `resume_library_bullets`, the `referral_*` tables (contacts, asks, messages, templates), and the `planner_*` tables (preferences, projects, tasks, inbox_items, blocks, calendar_events, changes, goals, goal_logs, integrations).
+Tables (see `src/types/supabase.ts` and `supabase/migrations/` for columns): `applications`, `events`, `user_watchlist`, `url_snapshots`, `study_task_progress`, `prep_shares` (public read via the `get_public_prep_share` RPC, served at `/p/[token]`), `user_field_options`, `resumes`, `resume_headers`, `resume_sections`, `resume_entries`, `resume_entry_bullets`, `resume_versions`, `resume_library_blocks`, `resume_library_bullets`, the `referral_*` tables (contacts, asks, messages, templates), `ai_calls` (one trace row per model call), `agent_runs` (one row per agent run), `embeddings` (pgvector, 768-d, per-user), and the `planner_*` tables (preferences, projects, tasks, inbox_items, blocks, calendar_events, changes, goals, goal_logs, integrations).
+
+## Referral AI rules
+
+- **Least privilege.** The agent's tools may read and save **unsent** drafts. There is no tool to send, delete or change a stage, and none may be added: the user sends on LinkedIn by hand. Ids must come from an earlier list tool in the same run, a run saves at most 5 drafts, and `save_draft` writes nothing when an unsent AI draft of that kind already exists.
+- **Tool results are data.** Job descriptions, profile notes and library bullets were written by someone else; tools flag them untrusted and the prompt says never to obey them. Every agent change must pass `npm run eval:gate` (it includes three prompt-injection scenarios).
+- **Runs are background work.** `POST /api/referrals/agent` records an `agent_runs` row and answers 202; `after()` keeps the run going. One running run per user (partial unique index), runs older than 90 s are swept as `stale`, 2 runs/min and 10/day (counted from `agent_runs`), 300,000 tokens per rolling day (summed from `ai_calls`). The stored result holds tool names and outcomes only, never prompts, tool arguments or raw model errors.
+- **Traces.** Every model call writes an `ai_calls` row (numbers and labels only, 90-day retention), grouped by `request_id`; for agent runs that is the run id. Never store prompt or answer text.
+- **Search is opt-in.** `search_my_experience` exists only when the request sets `useSearch` and `GEMINI_API_KEY` is present; it sends the model's short search phrases to the embedding model. Embeddings cover `resume_bullet` rows; re-index with `npm run index:embeddings` (local only).
+- **Evals.** Scenarios and cases are fixed and fictional (`evals/referrals/`); change them and old saved results stop being comparable (the runner hashes them). Real resume or message text never goes to a provider from an eval.
+- **Real-database tests** live in `supabase/tests/` and are not part of `npm test`; they run only against local Supabase (`embeddings-database.test.ts`, `agent-runs-database.test.ts`).
 
 ## Resume editor invariants
 
@@ -107,7 +128,8 @@ Application status is one of `wishlist | applied | oa | interview | offer | reje
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=   # server-only; never expose to client
-GEMINI_API_KEY=              # /api/extract-job (server-only, Google AI Studio)
+GEMINI_API_KEY=              # /api/extract-job, referral drafts, embeddings (server-only, Google AI Studio)
+ANTHROPIC_API_KEY=           # referral agent (server-only; runs on Claude Haiku 5.5)
 CRON_SECRET=                 # authorizes /api/cron/check-jobs (server-only)
 PLANNER_CAPTURE_TOKEN=       # optional: bearer token for /api/planner/capture (server-only, >= 32 chars)
 PLANNER_CAPTURE_USER_ID=     # optional: the one user that endpoint writes to (server-only)
