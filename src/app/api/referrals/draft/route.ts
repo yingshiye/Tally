@@ -1,7 +1,10 @@
-import { generateJson } from "@/lib/ai/gemini";
+import { after } from "next/server";
+import { recordAiCall } from "@/lib/ai/server/ai-calls";
+import { tracedGenerator } from "@/lib/ai/traced-generate";
 import { DRAFT_RESPONSE_SCHEMA } from "@/lib/referrals/ai";
 import { resumeFacts } from "@/lib/referrals/facts";
 import { handleDraft } from "@/lib/referrals/server/draft-handler";
+import { loadStyleExamples } from "@/lib/referrals/server/style-examples";
 import { loadResumeDraft } from "@/lib/resume/draft";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -12,12 +15,14 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const supabase = await getSupabaseServerClient();
+  let userId: string | null = null;
   return handleDraft(request, {
     apiKey: process.env.GEMINI_API_KEY,
     now: () => new Date(),
     getUserId: async () => {
       const { data, error } = await supabase.auth.getUser();
-      return error ? null : (data.user?.id ?? null);
+      userId = error ? null : (data.user?.id ?? null);
+      return userId;
     },
     countDraftRowsSince: async (userId, sinceIso) => {
       const { count, error } = await supabase
@@ -57,7 +62,17 @@ export async function POST(request: Request) {
       const draft = await loadResumeDraft(supabase, resumeId);
       return draft ? resumeFacts(draft) : null;
     },
-    generate: (prompt) => generateJson({ apiKey: process.env.GEMINI_API_KEY ?? "", prompt, schema: DRAFT_RESPONSE_SCHEMA }),
+    loadStyleExamples: (userId) => loadStyleExamples(supabase, userId),
+    generate: tracedGenerator({
+      apiKey: process.env.GEMINI_API_KEY ?? "",
+      feature: "referral_draft",
+      schema: DRAFT_RESPONSE_SCHEMA,
+      requestId: crypto.randomUUID(),
+      // Written after the response is sent, so tracing never slows a draft down.
+      sink: (trace) => {
+        if (userId) after(() => recordAiCall(supabase, userId!, trace));
+      },
+    }),
     saveDrafts: async (userId, askId, drafts) => {
       const rows = (
         [

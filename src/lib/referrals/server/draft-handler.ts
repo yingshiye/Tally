@@ -13,6 +13,7 @@ import { z } from "zod";
 import { checkCaptureLimit, type CaptureLimits } from "@/lib/planner/capture-auth";
 import { buildDraftPrompt, validateDrafts, type DraftInput, type DraftWarning, type Drafts } from "../ai";
 import type { ResumeFacts } from "../facts";
+import type { StyleExample } from "../style";
 
 export const MAX_DRAFT_BODY_BYTES = 4 * 1024;
 /** Each generation saves one row per message kind. */
@@ -23,6 +24,8 @@ export const draftRequestSchema = z.object({
   askId: z.uuid(),
   resumeId: z.uuid(),
   premium: z.boolean().default(false),
+  /** Copy the voice of messages you sent. Off unless asked: it sends those messages to the model. */
+  useStyle: z.boolean().default(false),
 });
 
 export type DraftInputs = {
@@ -41,6 +44,8 @@ export type DraftDeps = {
   loadAsk: (userId: string, askId: string) => Promise<DraftInputs | null>;
   /** Facts from the resume, or null if it isn't this user's. */
   loadResume: (userId: string, resumeId: string) => Promise<ResumeFacts | null>;
+  /** Redacted examples of your own sent messages. A failure here only means drafting without them. */
+  loadStyleExamples?: (userId: string) => Promise<StyleExample[]>;
   generate: (prompt: string) => Promise<unknown>;
   saveDrafts: (userId: string, askId: string, drafts: Drafts) => Promise<void>;
   limits?: CaptureLimits;
@@ -50,6 +55,8 @@ export type DraftSuccess = {
   drafts: Drafts;
   basedOn: { id: string; text: string }[];
   warnings: DraftWarning[];
+  /** How many of your past messages shaped the voice. 0 when off or none qualified. */
+  styledBy: number;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -82,7 +89,7 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
   }
   const parsed = draftRequestSchema.safeParse(body);
   if (!parsed.success) return err(400, "invalid_input", "Pick a person and a resume.");
-  const { askId, resumeId, premium } = parsed.data;
+  const { askId, resumeId, premium, useStyle } = parsed.data;
 
   const limits = deps.limits ?? DRAFT_LIMITS;
   const now = deps.now();
@@ -107,6 +114,15 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
     if (!ask.jd?.trim()) return err(422, "no_jd", "Paste the job description for this role first.");
     if (resume.facts.length === 0) return err(422, "empty_resume", "That resume has no content yet. Pick another one.");
 
+    let examples: StyleExample[] = [];
+    if (useStyle && deps.loadStyleExamples) {
+      try {
+        examples = await deps.loadStyleExamples(userId);
+      } catch (e) {
+        console.error("referrals draft: style examples failed:", e instanceof Error ? e.name : "unknown error");
+      }
+    }
+
     const input: DraftInput = {
       jd: ask.jd,
       role: ask.role,
@@ -114,6 +130,7 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
       me: { name: resume.name, school: resume.school },
       facts: resume.facts,
       premium,
+      examples,
     };
 
     let output: unknown;
@@ -132,6 +149,7 @@ export async function handleDraft(request: Request, deps: DraftDeps): Promise<Re
       drafts: checked.drafts,
       basedOn: checked.usedFactIds.map((id) => ({ id, text: factById.get(id) ?? "" })),
       warnings: checked.warnings,
+      styledBy: examples.length,
     };
     return json(200, result);
   } catch (e) {

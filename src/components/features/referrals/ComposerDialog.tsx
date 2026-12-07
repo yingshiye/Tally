@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Bell, Check, CircleCheck, CircleDashed, Copy, ExternalLink, Sparkles, TriangleAlert } from "lucide-react";
+import { Bell, Check, CircleCheck, CircleDashed, Copy, ExternalLink, Pencil, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -104,6 +104,7 @@ export function ComposerDialog({
   const [drafts, setDrafts] = useState<AiDrafts>(() => savedDrafts ?? {});
   const [basedOn, setBasedOn] = useState<DraftSuccess["basedOn"]>([]);
   const [warnings, setWarnings] = useState<DraftWarning[]>([]);
+  const [styledBy, setStyledBy] = useState(0);
   /** A saved AI draft wins over the first template. */
   const startFor = (k: MessageKind, d: AiDrafts) => {
     if (d[k]) return { templateId: null, text: d[k], source: "ai" as const };
@@ -131,6 +132,7 @@ export function ComposerDialog({
     setDrafts(result.drafts);
     setBasedOn(result.basedOn);
     setWarnings(result.warnings);
+    setStyledBy(result.styledBy ?? 0);
     start(kind, result.drafts);
   }
 
@@ -302,24 +304,32 @@ export function ComposerDialog({
             </div>
           </div>
 
-          {source === "ai" && (kindWarnings.length > 0 || basedOn.length > 0) && (
+          {source === "ai" && (kindWarnings.length > 0 || basedOn.length > 0 || styledBy > 0) && (
             <div className="flex flex-col gap-1.5 text-xs">
               {kindWarnings.map((w) => (
                 <p key={w.kind} className="flex items-start gap-1.5 rounded-md bg-warning-bg px-3 py-2 text-warning-text">
                   <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                   {w.kind === "unsupported"
                     ? `Check before sending: “${w.detail}” isn't in the job description or your resume.`
-                    : `Over the limit (${w.detail}). Trim it before sending.`}
+                    : w.kind === "placeholder"
+                      ? `Replace ${w.detail} with the real detail before sending.`
+                      : `Over the limit (${w.detail}). Trim it before sending.`}
                 </p>
               ))}
-              {basedOn.length > 0 && (
+              {(basedOn.length > 0 || styledBy > 0) && (
                 <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                  <span>Based on</span>
+                  {basedOn.length > 0 && <span>Based on</span>}
                   {basedOn.map((f) => (
                     <Tooltip key={f.id} label={f.text}>
                       <span className="max-w-[16rem] truncate rounded-full border border-border px-2 py-0.5 text-foreground">{f.text}</span>
                     </Tooltip>
                   ))}
+                  {styledBy > 0 && (
+                    <span className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-foreground">
+                      <Pencil className="size-3" aria-hidden="true" />
+                      Your voice: {styledBy} sent {styledBy === 1 ? "message" : "messages"}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

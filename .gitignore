@@ -52,3 +52,6 @@ next-env.d.ts
 
 # claude code worktrees
 /.claude/worktrees/
+
+# referral eval results (saved by npm run eval:referrals)
+/evals/referrals/results/

@@ -164,3 +164,33 @@ test("a database failure is a generic 500", async () => {
   assert.equal(res.status, 500);
   assert.equal((await res.json()).error, "server_error");
 });
+
+test("style examples are loaded only when asked for, shape the prompt, and are counted in the reply", async () => {
+  const calls: string[] = [];
+  const { d, prompts } = deps({
+    loadStyleExamples: async (u) => {
+      calls.push(u);
+      return [{ kind: "ask", text: "Hey <name>, any chance you could refer me?" }];
+    },
+  });
+  const off = await (await handleDraft(post(valid), d)).json();
+  assert.equal(off.styledBy, 0);
+  assert.equal(calls.length, 0);
+  assert.doesNotMatch(prompts[0], /MY PAST MESSAGES/);
+
+  const on = await (await handleDraft(post({ ...valid, useStyle: true }), d)).json();
+  assert.deepEqual(calls, [USER]);
+  assert.equal(on.styledBy, 1);
+  assert.match(prompts[1], /Hey <name>, any chance/);
+});
+
+test("if loading style examples fails, drafting still works without them", async () => {
+  const { d } = deps({
+    loadStyleExamples: async () => {
+      throw new Error("db down");
+    },
+  });
+  const res = await handleDraft(post({ ...valid, useStyle: true }), d);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).styledBy, 0);
+});
